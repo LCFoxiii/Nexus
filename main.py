@@ -19,9 +19,7 @@ async def on_message(message: discord.Message):
 
     print(f"LOG: {message.author.name} talked. ID: {user_id}. Message: {message.content}")
 
-    # check if user_id exists in logged_users table, if not, ignore the message and return.
-    if user_id not in online_users:
-        return
+    EnsureIDExists(user_id)
 
     # grab the xp and level from the database 
     result = FetchLevelAndXP(user_id)

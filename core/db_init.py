@@ -12,8 +12,6 @@ from .env_setup import OWNER_ID
 # - level (int)                           #
 # - xp (int)                              #
 # - rank (int)                            #
-# - password_hash (text (255 chars))      #
-# - remember_login (boolean)              #
 # --------------------------------------- #
 # rank system:                            #
 # - 0 = normal user                       #
@@ -22,7 +20,6 @@ from .env_setup import OWNER_ID
 # etc.                                    #
 # --------------------------------------- #
 
-online_users: set[int] = set()
 connection = sqlite3.connect("nexus.db")
 cursor = connection.cursor()
 
@@ -40,9 +37,7 @@ connection.execute(
         user_id INTEGER PRIMARY KEY,
         level INTEGER DEFAULT {ranks_dict['normal']},
         xp INTEGER DEFAULT 0,
-        rank INTEGER DEFAULT 0,
-        password_hash VARCHAR(255) DEFAULT NULL,
-        remember_login BOOLEAN DEFAULT FALSE
+        rank INTEGER DEFAULT 0
     )
 """
 )
@@ -52,14 +47,13 @@ print("ATTEMPT: Attempting migration check...")
 cursor.execute(f"PRAGMA table_info({TABLE_NAME})")
 table_columns = {row[1] for row in cursor.fetchall()}
 
-print("ATTEMPT: Putting all users with remember_login = TRUE into the online_users set...")
-cursor.execute(
-    f"SELECT user_id FROM {TABLE_NAME} WHERE remember_login = TRUE"
-)
-ids = cursor.fetchall()
-for id_tuple in ids:
-    online_users.add(id_tuple[0])
-print(f"SUCCESS: {len(online_users)} users used remember_login = TRUE and are now in the online_users set.")
+
+def EnsureIDExists(user_id: int) -> None:
+    cursor.execute(
+        f"INSERT OR IGNORE INTO {TABLE_NAME} (user_id) VALUES (?)",
+        (user_id,)
+    )
+    connection.commit()
 
 
 def IsOwner(ctx: discord.ApplicationContext) -> bool:
@@ -81,6 +75,7 @@ def IsAuthorVIP(ctx: discord.ApplicationContext) -> bool:
 
 
 def GrantIDVIP(user_id: int) -> None:
+    EnsureIDExists(user_id)
     cursor.execute(
         f"UPDATE {TABLE_NAME} SET rank = {ranks_dict['vip']} WHERE user_id = ?",
         (user_id,)
@@ -89,13 +84,16 @@ def GrantIDVIP(user_id: int) -> None:
 
 
 def RevokeIDVIP(user_id: int) -> None:
+    EnsureIDExists(user_id)
     cursor.execute(
         f"UPDATE {TABLE_NAME} SET rank = {ranks_dict['normal']} WHERE user_id = ?",
         (user_id,)
     )
+    connection.commit()
 
 
 def FetchLevelAndXP(user_id: int) -> tuple[int, int]:
+    EnsureIDExists(user_id)
     cursor.execute(
         f"SELECT level, xp FROM {TABLE_NAME} WHERE user_id = ?",
         (user_id,)
@@ -136,20 +134,3 @@ async def BasicIsBlacklistedMessage(ctx: discord.ApplicationContext) -> bool:
         return True
     return False
 
-
-def IsIDExists(user_id: int) -> bool:
-    cursor.execute(
-        f"SELECT * FROM {TABLE_NAME} WHERE user_id = ?",
-        (user_id,)
-    )
-    result = cursor.fetchone()
-    return result is not None
-
-
-async def BasicIsIDExistsMessage(bot: discord.Bot, ctx: discord.ApplicationContext, user_id: int) -> bool:
-    if not IsIDExists(user_id):
-        user = bot.get_user(user_id) or await bot.fetch_user(user_id)
-        await ctx.respond(f"ERROR: User {user.name} does NOT exist in the system!", ephemeral=True)
-        print(f"LOG: User {ctx.author.name} attempted to check rank of unregistered user with ID {user_id}.")
-        return True
-    return False

@@ -7,6 +7,7 @@ from core.init_discord import *
 from ..init.database.creation import *
 
 from general_helpers.find_user import *
+from general_helpers.embed_helpers import *
 
 @slimequest.command(name="profile", description="Displays a user's profile")
 async def profile(ctx: discord.ApplicationContext, user: discord.User = None):
@@ -69,5 +70,7 @@ async def profile(ctx: discord.ApplicationContext, user: discord.User = None):
     )
 
     embed.set_thumbnail(url=user.display_avatar.url)
+    
+    test = await EmbedPrep(user)
     
     await ctx.respond(embed=embed, ephemeral=True)
