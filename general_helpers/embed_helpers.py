@@ -13,15 +13,15 @@ async def GetDominantRGB(user: discord.User) -> int:
     
     return rgb
 
-async def EmbedPrep(user: discord.User):
-    avatar = user.display_avatar
-    data = await avatar.read()
-    image = BytesIO(data)
+async def EmbedPrep(user: discord.User, title: str, desc: str):
+    rgb = await GetDominantRGB(user)
+    
+    embed = discord.Embed(
+        title=title,
+        description=desc,
+        color=discord.Color(rgb)
+    )
 
-    ct = ColorThief(image)
-    dominant_color = ct.get_color(quality=51) # this is probably close enough to 10%
-    rgb = (dominant_color[0] << 16) | (dominant_color[1] << 8) | dominant_color[2]
-
-    return dominant_color
-
-
+    embed.set_footer(text="Made with 💜 by the Nexus team")
+    
+    return embed

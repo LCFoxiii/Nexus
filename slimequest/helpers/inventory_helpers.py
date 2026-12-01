@@ -124,7 +124,7 @@ def build_inventory_sections(inventory_items, cursor_position):
 
 
 def SQBuildInventoryEmbed(author_name, sections):
-    embed = discord.Embed(title=f"{author_name}'s Inventory", color=discord.Color.blue())
+    embed = discord.Embed(title=f"{author_name}'s Inventory")
     embed.add_field(name="Armor", value="\n".join(sections["Armor"]) if sections["Armor"] else "None", inline=False)
     embed.add_field(name="Weapons", value="\n".join(sections["Weapons"]) if sections["Weapons"] else "None", inline=False)
     embed.add_field(name="Items", value="\n".join(sections["Items"]) if sections["Items"] else "Your inventory is empty.", inline=False)

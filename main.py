@@ -1,7 +1,6 @@
 from core.init_discord import *
 from core.env_setup import *
 from core.db_init import *
-from core.embeds_helper import *
 from nexus import *
 from slimequest import *
 

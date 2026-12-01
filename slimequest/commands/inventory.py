@@ -3,6 +3,9 @@ from ..helpers.user_exists import *
 from ..helpers.put_in_inventory import *
 from ..helpers.inventory_helpers import *
 
+from general_helpers.embed_helpers import *
+from general_helpers.find_user import *
+
 import re
 import asyncio
 
@@ -400,11 +403,7 @@ class SQInventoryMainUI(discord.ui.View):
             self.stop()
             return
 
-        embed = discord.Embed(
-            title=f"{items_dict[selected_item_id]['name']} - Inspection",
-            description=f"{items_dict[selected_item_id]['description']}",
-            color=discord.Color.green()
-        )
+        embed = await EmbedPrep(await FindUserByID(interaction.user.id), f"{items_dict[selected_item_id]['name']} - Inspection", items_dict[selected_item_id]['description'])
         
         # TODO: Add more detailed inspection info
         # only asset image left, i guess i'll ask someone to make a few assets for the items.
@@ -491,6 +490,9 @@ async def inventory(ctx: discord.ApplicationContext):
 
     # 2. categorize inventory entries into weapons, armor, and regular items
     embed, sections, slot_entries = SQBuildInventoryState(ctx.author.name, inventory_items, cursor_position)
+    embed.color = discord.Color(await GetDominantRGB(ctx.author))
+    embed.set_footer(text="Made with 💜 by the Nexus team")
+    
     if slot_entries:
         cursor_position %= len(slot_entries)
 
@@ -510,6 +512,9 @@ async def inventory(ctx: discord.ApplicationContext):
         inventory_items = SQGetInventoryItems(user_id)
 
         embed, sections, slot_entries = SQBuildInventoryState(ctx.author.name, inventory_items, cursor_position)
+        embed.color = discord.Color(await GetDominantRGB(ctx.author))
+        embed.set_footer(text="Made with 💜 by the Nexus team")
+        
         if slot_entries:
             cursor_position %= len(slot_entries)
 

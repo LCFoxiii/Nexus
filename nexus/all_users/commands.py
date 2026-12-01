@@ -8,7 +8,7 @@ from core.init_discord import (
     xp_required,
 )
 from core.db_init import EnsureIDExists, FetchLevelAndXP, TABLE_NAME
-from core.embeds_helper import GeneralEmbedRequirement
+from general_helpers.embed_helpers import EmbedPrep
 
 @nexus.command(name="random-number", description="Generates a random number.")
 async def random_number(ctx: discord.ApplicationContext, min_value: int, max_value: int):
@@ -60,12 +60,7 @@ async def check(ctx: discord.ApplicationContext, target: discord.Member):
     EnsureIDExists(target_id)
 
     print(f"LOG: User {ctx.author.name} checked stats for user {target.name} (ID: {target_id}).")
-    embed = discord.Embed(
-        title=f"{target.name}'s Stats",
-        description=f"Stats for {target.name}",
-        color=discord.Colour.blurple(),
-    )
-    GeneralEmbedRequirement(ctx, embed)
+    embed = await EmbedPrep(target, f"{target.name}'s Stats", f"Stats for {target.name}")
 
     embed.set_thumbnail(url=target.display_avatar.url)
 

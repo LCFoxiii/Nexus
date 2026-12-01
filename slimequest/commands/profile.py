@@ -55,12 +55,7 @@ async def profile(ctx: discord.ApplicationContext, user: discord.User = None):
     else:
         currency_str = f"Copper: {copper}\nSilver: {silver}\nGold: {gold}"
     
-    # TODO: Add a check for the user's most dominant color for all embeds, also rearange this a bit.
-    embed = discord.Embed(
-        title=f"{name}'s Profile",
-        description=f"Level: {level}\nGender: {gender_str}",
-        color=discord.Color.blue()
-    )
+    embed = await EmbedPrep(user, f"{name}'s Profile", f"Level: {level}\nGender: {gender_str}")
     
     embed.add_field(name="Currency", value=currency_str, inline=False)
     embed.add_field(
@@ -70,7 +65,5 @@ async def profile(ctx: discord.ApplicationContext, user: discord.User = None):
     )
 
     embed.set_thumbnail(url=user.display_avatar.url)
-    
-    test = await EmbedPrep(user)
     
     await ctx.respond(embed=embed, ephemeral=True)
