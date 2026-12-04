@@ -21,6 +21,7 @@ async def profile(ctx: discord.ApplicationContext, user: discord.User = None):
         print(f"LOG: User {user.name} attempted to view a profile but does not exist in the database.")
         return
     
+    # checks are not needed as I found out just now, whoops :p
     # no need to check if user is None.
     user = await FindUserByID(user_id)
 
@@ -38,8 +39,6 @@ async def profile(ctx: discord.ApplicationContext, user: discord.User = None):
         f"SELECT {LEVEL}, {XP}, {HEALTH}, {MANA}, {DEXTERITY}, {STRENGTH}, {DEFENSE}, {SPEED}, {DAMAGE}, {CRITICAL_CHANCE} FROM {TABLE_STATS} WHERE {ID_NAME} = ?",
         (user_id,)
     ).fetchone()
-    
-    # checks are not needed as I found out just now, whoops.
     
     name, gender = result_user
     copper, silver, gold = result_currency

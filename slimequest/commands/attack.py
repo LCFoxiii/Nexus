@@ -98,7 +98,6 @@ class SQAttackUI(discord.ui.View):
         return True
     
     def choose_slime_move(self, player_move):
-        
         if self.battle_state["slime_turn_count"] < 0:
             self.battle_state["slime_turn_count"] += 1
             return NOTHING
@@ -107,7 +106,7 @@ class SQAttackUI(discord.ui.View):
         if self.chances["slime_intelligence"] > d1f:
 
             # move ordered in:
-            # most to the least likely to hit player.
+            # most to the least likely to drain the player's turn.
             if player_move == ATTACK:
                 priorities = [PARRY, BLOCK, ATTACK, NOTHING]
 
@@ -126,7 +125,6 @@ class SQAttackUI(discord.ui.View):
 
     @discord.ui.button(label="Attack", row=0, style=discord.ButtonStyle.red)
     async def attack_button(self, button: discord.ui.Button, interaction: discord.Interaction):
-        
         self.slime_choice = self.choose_slime_move(ATTACK)
 
         if self.slime_choice == ATTACK:
@@ -139,8 +137,6 @@ class SQAttackUI(discord.ui.View):
             self.battle_state["player_turn_count"] -= 1
 
         elif self.slime_choice == BLOCK:
-            
-            # in theory, this should be a good compensation for slime's splash damage stuff.
             d1f = random.uniform(0, 1)
             if self.chances["block_penetration"] > d1f:
                 await interaction.response.send_message(
@@ -174,14 +170,11 @@ class SQAttackUI(discord.ui.View):
 
     @discord.ui.button(label="Defend", row=0, style=discord.ButtonStyle.green)
     async def defend_button(self, button: discord.ui.Button, interaction: discord.Interaction):
-        
         self.slime_choice = self.choose_slime_move(BLOCK)
         
         if self.slime_choice == ATTACK:
-            
             d1f = random.uniform(0, 1)
             
-            # block penetration
             if self.chances["block_penetration"] > d1f:
                 await interaction.response.send_message(
                     "TEMP: you defend, slime penetrates your block, you take damage!",
@@ -306,7 +299,6 @@ class SQAttackUI(discord.ui.View):
         
     @discord.ui.button(label="Inventory", row=1, style=discord.ButtonStyle.gray)
     async def inventory_button(self, button: discord.ui.Button, interaction: discord.Interaction):
-        
         ctx = await bot.get_application_context(interaction)
         
         await inventory(ctx=ctx)
@@ -329,7 +321,6 @@ async def attack(ctx: discord.ApplicationContext):
 
     random_slime = random.choice(list(slime_entries.keys()))
 
-    # Inits
     author = ctx.author
     user_id = author.id
 
@@ -357,7 +348,6 @@ async def attack(ctx: discord.ApplicationContext):
     slime_intelligence = slime_info["intelligence"]
     
     # fancy inventory stuff
-    
     shield_defense_boost = 0
     helmet_defense_boost = 0
     chestplate_defense_boost = 0
@@ -379,35 +369,36 @@ async def attack(ctx: discord.ApplicationContext):
             """,
             (user_id, equipment_slot)
         ).fetchone()
+        
+        if not equipment:
+            continue
 
-        if equipment:
-            equipment_id = equipment[0]
-            equipment_info = items_dict[equipment_id]
+        equipment_id = equipment[0]
+        equipment_info = items_dict[equipment_id]
 
-            defense_boost = equipment_info["stats"]["defense_boost"]
-            splash_protection = equipment_info["stats"]["slime_splash_protection"]
+        defense_boost = equipment_info["stats"]["defense_boost"]
+        splash_protection = equipment_info["stats"]["slime_splash_protection"]
 
-            if equipment_slot == SHIELD:
-                shield_defense_boost = defense_boost
-                shield_splash_protection = splash_protection
+        if equipment_slot == SHIELD:
+            shield_defense_boost = defense_boost
+            shield_splash_protection = splash_protection
 
-            elif equipment_slot == HELMET:
-                helmet_defense_boost = defense_boost
-                helmet_splash_protection = splash_protection
+        elif equipment_slot == HELMET:
+            helmet_defense_boost = defense_boost
+            helmet_splash_protection = splash_protection
 
-            elif equipment_slot == CHESTPLATE:
-                chestplate_defense_boost = defense_boost
-                chestplate_splash_protection = splash_protection
+        elif equipment_slot == CHESTPLATE:
+            chestplate_defense_boost = defense_boost
+            chestplate_splash_protection = splash_protection
 
-            elif equipment_slot == LEGGINGS:
-                leggings_defense_boost = defense_boost
-                leggings_splash_protection = splash_protection
+        elif equipment_slot == LEGGINGS:
+            leggings_defense_boost = defense_boost
+            leggings_splash_protection = splash_protection
 
-            elif equipment_slot == BOOTS:
-                boots_defense_boost = defense_boost
-                boots_splash_protection = splash_protection
+        elif equipment_slot == BOOTS:
+            boots_defense_boost = defense_boost
+            boots_splash_protection = splash_protection
     
-    # grab the player's weapon from the database, if they have one equipped.
     weapon = sq_cursor.execute(
         f"""
             SELECT {ID_NAME_ITEM}
@@ -425,7 +416,6 @@ async def attack(ctx: discord.ApplicationContext):
     combined_defense_boost = shield_defense_boost + helmet_defense_boost + chestplate_defense_boost + leggings_defense_boost + boots_defense_boost
     combined_splash_protection = shield_splash_protection + helmet_splash_protection + chestplate_splash_protection + leggings_splash_protection + boots_splash_protection
 
-    # Grab some stuff from the database.
     player_base_damage, player_defense, player_health, player_speed, player_dexterity, crit_chance = DBGrab(
         user_id,
         TABLE_STATS,
@@ -434,13 +424,11 @@ async def attack(ctx: discord.ApplicationContext):
         sq_cursor
     )
 
-    # Adjustions
     adjustions = {
         "player_damage": SQGetDamage(slime_defense, player_base_damage + weapon_damage_boost),
         "slime_damage":  SQGetDamage(player_defense + combined_defense_boost, slime_damage),
     }
 
-    # Chances
     chances = {
         "escape":              SQAdjustToPercentage(player_speed, slime_speed, 100),
         "critical":            SQAdjustToPercentage(player_dexterity + crit_chance, slime_speed, 200),
@@ -451,7 +439,6 @@ async def attack(ctx: discord.ApplicationContext):
         "slime_intelligence":  SQAdjustToPercentage(slime_intelligence, 0, 100)
     }
     
-    # embeds
     embed = discord.Embed(
         title=slime_name,
         description=slime_description,
@@ -463,7 +450,6 @@ async def attack(ctx: discord.ApplicationContext):
     embed.add_field(name="Your turn(s)", value=f"{battle_states['player_turn_count']}", inline=True)
     embed.add_field(name="Slime turn(s)", value=f"{battle_states['slime_turn_count']}", inline=True)
     
-    # battle loop
     fight_msg = await ctx.respond(f"You encountered a {slime_name}!")
 
     while True:

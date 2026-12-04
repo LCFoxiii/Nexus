@@ -107,8 +107,7 @@ class SQInventoryInspectEntries(discord.ui.View):
                 await interaction.response.send_message("No empty slot available to unequip the item. Throw out some items to make space.", ephemeral=True)
                 self.stop()
                 return
-            
-            # swap with the empty slot
+                
             SQMoveItemToEmptySlot(self.author.id, item_slot, empty_slot)
             
             button.disabled = True
@@ -127,9 +126,6 @@ class SQInventoryInspectEntries(discord.ui.View):
     
     @discord.ui.button(label="Throw", style=discord.ButtonStyle.danger)
     async def throw(self, button: discord.ui.Button, interaction: discord.Interaction):
-        # I guess for now i could just remove the item from the inventory,
-        # but I also want to make it so that other players can pick it up randomly.
-        # But that's for later.
         
         await interaction.response.send_message("Please type in how much of the item you want to throw away:", ephemeral=True)
         
@@ -318,24 +314,19 @@ class SQInventoryMainUI(discord.ui.View):
     
     @discord.ui.button(label="Move", style=discord.ButtonStyle.secondary)
     async def move_button(self, button: discord.ui.Button, interaction: discord.Interaction):
-        
-        # 1. Get the selected slot and item id.
         selected_slot = self.slot_entries[self.cursor_position]
         
-        # 2. counter stuff
         if (self.move_entries["move_counter"] == 0):
             if SQInventorySlotHasNoItems(selected_slot):
                 await interaction.response.send_message("Select a slot with an item first.", ephemeral=True)
                 self.stop()
                 return
 
-            # first move, store the "from" slot and item id.
             self.move_entries["move_list"][0] = selected_slot
             self.move_entries["move_counter"] = 1
             await interaction.response.send_message("Please select the destination slot to move the item to.", ephemeral=True)
 
         elif (self.move_entries["move_counter"] == 1):
-            # second move, store the "to" slot and item id.
             self.move_entries["move_list"][1] = selected_slot
             self.move_entries["move_counter"] = 0
             
@@ -347,7 +338,6 @@ class SQInventoryMainUI(discord.ui.View):
                 self.stop()
                 return
             
-            # 3. Move directly into empty slots; confirm swaps for occupied slots.
             if SQInventorySlotHasNoItems(from_slot) and SQInventorySlotHasNoItems(to_slot):
                 await interaction.response.send_message("Both slots are empty. Cannot move.", ephemeral=True)
 
@@ -389,7 +379,6 @@ class SQInventoryMainUI(discord.ui.View):
     async def inspect_button(self, button: discord.ui.Button, interaction: discord.Interaction):
         exit_loop = False
         
-        # determine selected item id from cursor
         if not self.slot_entries:
             await interaction.response.send_message("No item selected.", ephemeral=True)
             self.stop()
@@ -484,11 +473,8 @@ async def inventory(ctx: discord.ApplicationContext):
     exit_main_loop = False
     main_msg = await ctx.respond("Please wait.")
     cursor_position = 0
-
-    # 1. get the inventory items from the database
     inventory_items = SQGetInventoryItems(user_id)
 
-    # 2. categorize inventory entries into weapons, armor, and regular items
     embed, sections, slot_entries = SQBuildInventoryState(ctx.author.name, inventory_items, cursor_position)
     embed.color = discord.Color(await GetDominantRGB(ctx.author))
     embed.set_footer(text="Made with 💜 by the Nexus team")
@@ -496,13 +482,11 @@ async def inventory(ctx: discord.ApplicationContext):
     if slot_entries:
         cursor_position %= len(slot_entries)
 
-    # initialize move entries
     move_entries = {
         "move_list": [None, None],  # [from_slot, to_slot]
         "move_counter": 0
     }
 
-    # main loop for the inventory UI
     while True:
         if exit_main_loop:
             break
@@ -518,13 +502,11 @@ async def inventory(ctx: discord.ApplicationContext):
         if slot_entries:
             cursor_position %= len(slot_entries)
 
-        # create view with current cursor position
         inventory_view = SQInventoryMainUI(ctx.author, exit_main_loop, main_msg, slot_entries, cursor_position, move_entries)
 
         await main_msg.edit(embed=embed, view=inventory_view)
         await inventory_view.wait()
 
-        # pull updated cursor and exit flag from view
         cursor_position = inventory_view.cursor_position
         exit_main_loop = inventory_view.exit_main_loop
 

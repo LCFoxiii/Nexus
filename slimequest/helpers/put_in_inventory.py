@@ -2,7 +2,6 @@ from .items import *
 from ..init.database.creation import *
 from general_helpers.db_helpers import *
 
-# returns the amount of items that could not be added to the inventory.
 def _validate_custom_slot_item(slot: int, item_id: int) -> None:
     item_type = items_dict[item_id]["item_type"]
 
@@ -19,17 +18,6 @@ def SQPutItemInInventory(
     item_id: int,
     quantity: int = 1,
 ) -> int:
-    """
-    Adds an item to the player's inventory.
-
-    Existing stacks are filled first.
-    If those stacks are full, new stacks are created in the
-    lowest available inventory slots.
-
-    Returns:
-        int: The amount of items that could NOT be added.
-    """
-
     if quantity <= 0:
         return 0
 
@@ -81,13 +69,9 @@ def SQPutItemInInventory(
 
         quantity -= amount_to_add
 
-    # 2. If everything was added, we're done.
-
     if quantity <= 0:
         sq_connection.commit()
         return 0
-
-    # 3. Find the lowest available inventory slot.
 
     sq_cursor.execute(
         f"""
@@ -103,10 +87,6 @@ def SQPutItemInInventory(
         row[0]
         for row in sq_cursor.fetchall()
     }
-
-    # 4. Create new stacks until either:
-    # - all items have been added
-    # - the inventory is full
 
     slot = 1
 
@@ -133,10 +113,8 @@ def SQPutItemInInventory(
         )
 
         used_slots.add(slot)
-
         quantity -= amount_to_add
 
-        # move to the next slot for another stack.
         slot += 1
 
     sq_connection.commit()
@@ -150,16 +128,7 @@ def SQPutItemInCustomSlot(
     slot: int,
     quantity: int = 1,
 ) -> int:
-    """
-    Adds an item to the player's inventory in a specific slot.
-
-    If the slot is already occupied, the function will not add the item.
-
-    Returns:
-        int: The amount of items that could NOT be added.
-    """
     _validate_custom_slot_item(slot, item_id)
-    
 
     if quantity <= 0:
         return 0
@@ -172,7 +141,7 @@ def SQPutItemInCustomSlot(
     max_stack = item["max_stack"]
 
     # Check if the slot is already occupied
-    sq_cursor.execute(
+    existing_stack = sq_cursor.execute(
         f"""
             SELECT quantity
             FROM {TABLE_INVENTORY}
@@ -180,12 +149,9 @@ def SQPutItemInCustomSlot(
               AND slot = ?
         """,
         (user_id, slot)
-    )
-
-    existing_stack = sq_cursor.fetchone()
-
+    ).fetchone()
+    
     if existing_stack is not None:
-        # Slot is occupied, cannot add items
         return quantity
 
     amount_to_add = min(quantity, max_stack)
@@ -216,7 +182,6 @@ def SQSwap(
     slot_from: int,
     slot_to: int,
 ) -> tuple[bool, str]:
-    # detect the slot and item type of the items being swapped
     item_from = items_dict.get(id_from)
     item_to = items_dict.get(id_to)
     
@@ -226,7 +191,6 @@ def SQSwap(
     if slot_from == slot_to:
         return False, "Cannot swap items in the same slot."
     
-    # check if the items can be swapped based on their types and slots
     type_from = item_from["item_type"]
     type_to = item_to["item_type"]
 
@@ -261,20 +225,11 @@ def SQSwap(
          user_id, slot_from, slot_to)
     )
     
-    # commit
     sq_connection.commit()
-    
     return True, "Items swapped successfully."
 
 def SQDeleteItem(user_id: int, slot: int, amount: int) -> bool:
-    """
-    Deletes a specified amount of an item from a given slot in the player's inventory.
-
-    Returns:
-        bool: True if the deletion was successful, False otherwise.
-    """
-    # Check if the slot is occupied
-    sq_cursor.execute(
+    existing_stack = sq_cursor.execute(
         f"""
             SELECT quantity
             FROM {TABLE_INVENTORY}
@@ -282,24 +237,19 @@ def SQDeleteItem(user_id: int, slot: int, amount: int) -> bool:
               AND slot = ?
         """,
         (user_id, slot)
-    )
-
-    existing_stack = sq_cursor.fetchone()
+    ).fetchone()
 
     if existing_stack is None:
-        # Slot is empty, cannot delete items
         return False
 
     current_quantity = existing_stack[0]
 
     if amount <= 0 or amount > current_quantity:
-        # Invalid amount to delete
         return False
 
     new_quantity = current_quantity - amount
 
     if new_quantity > 0:
-        # Update the quantity in the database
         sq_cursor.execute(
             f"""
                 UPDATE {TABLE_INVENTORY}
@@ -310,7 +260,6 @@ def SQDeleteItem(user_id: int, slot: int, amount: int) -> bool:
             (new_quantity, user_id, slot)
         )
     else:
-        # Remove the item from the inventory
         sq_cursor.execute(
             f"""
                 DELETE FROM {TABLE_INVENTORY}

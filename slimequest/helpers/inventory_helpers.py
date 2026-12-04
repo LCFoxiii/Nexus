@@ -196,12 +196,7 @@ def SQIncCurrency(user_id, copper=0, silver=0, gold=0):
     sq_connection.commit()
 
 def SQSellItem(user_id: int, slot: int, amount: int, coins: list) -> bool:
-    """
-    Sells a specified amount of an item from a given slot in the player's inventory.
-
-    Returns:
-        bool: True if the sale was successful, False otherwise.
-    """
+    
     # Check if the slot is occupied
     sq_cursor.execute(
         f"""
@@ -216,19 +211,12 @@ def SQSellItem(user_id: int, slot: int, amount: int, coins: list) -> bool:
     existing_stack = sq_cursor.fetchone()
 
     if existing_stack is None:
-        # Slot is empty, cannot sell items
         return False
 
     item_id, current_quantity = existing_stack
 
     if amount <= 0 or amount > current_quantity:
-        # Invalid amount to sell
         return False
-
-    # not needed.
-    ## Check if the item is sellable
-    # if not IsItemSellable(item_id):
-    #     return False
 
     new_quantity = current_quantity - amount
 
@@ -252,7 +240,6 @@ def SQSellItem(user_id: int, slot: int, amount: int, coins: list) -> bool:
             (user_id, slot)
         )
 
-    # Update the user's currency
     copper, silver, gold = coins
     SQIncCurrency(user_id, copper=copper, silver=silver, gold=gold)
 

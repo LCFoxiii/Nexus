@@ -92,8 +92,6 @@ async def register(ctx: discord.ApplicationContext):
 
     await ctx.respond(f"Successfully registered user {user_name.content} with true name {true_name} and gender {int_gender}.")
     
-    # giving starter items (these will automatically commit to the database, so no need to commit here.)
-    
     SQPutItemInCustomSlot(
         user_id=user_id,
         item_id=WOODEN_SWORD,
