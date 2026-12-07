@@ -1,5 +1,5 @@
 from .items import *
-from ..init.database.creation import *
+from ..init.database import creation
 from general_helpers.db_helpers import *
 
 def _validate_custom_slot_item(slot: int, item_id: int) -> None:
@@ -13,7 +13,7 @@ def _validate_custom_slot_item(slot: int, item_id: int) -> None:
         raise ValueError(f"Item {item_id} is not armor and cannot be placed in the armor slot.")
 
 
-def SQPutItemInInventory(
+async def SQPutItemInInventory(
     user_id: int,
     item_id: int,
     quantity: int = 1,
@@ -30,19 +30,18 @@ def SQPutItemInInventory(
     
     # 1. fill existing stacks first
 
-    sq_cursor.execute(
+    async with creation.sq_connection.execute(
         f"""
             SELECT slot, quantity
-            FROM {TABLE_INVENTORY}
-            WHERE {ID_NAME} = ?
-              AND {ID_NAME_ITEM} = ?
-              AND {ID_NAME_INSTANCE} IS NULL
+            FROM {creation.TABLE_INVENTORY}
+            WHERE {creation.ID_NAME} = ?
+              AND {creation.ID_NAME_ITEM} = ?
+              AND {creation.ID_NAME_INSTANCE} IS NULL
             ORDER BY slot ASC
         """,
         (user_id, item_id)
-    )
-
-    existing_stacks = sq_cursor.fetchall()
+    ) as db_cursor:
+        existing_stacks = await db_cursor.fetchall()
 
     for slot, current_quantity in existing_stacks:
 
@@ -57,11 +56,11 @@ def SQPutItemInInventory(
 
         amount_to_add = min(quantity, space)
 
-        sq_cursor.execute(
+        await creation.sq_connection.execute(
             f"""
-                UPDATE {TABLE_INVENTORY}
+                UPDATE {creation.TABLE_INVENTORY}
                 SET quantity = quantity + ?
-                WHERE {ID_NAME} = ?
+                WHERE {creation.ID_NAME} = ?
                   AND slot = ?
             """,
             (amount_to_add, user_id, slot)
@@ -70,22 +69,23 @@ def SQPutItemInInventory(
         quantity -= amount_to_add
 
     if quantity <= 0:
-        sq_connection.commit()
+        await creation.sq_connection.commit()
         return 0
 
-    sq_cursor.execute(
+    async with creation.sq_connection.execute(
         f"""
             SELECT slot
-            FROM {TABLE_INVENTORY}
-            WHERE {ID_NAME} = ?
+            FROM {creation.TABLE_INVENTORY}
+            WHERE {creation.ID_NAME} = ?
             ORDER BY slot ASC
         """,
         (user_id,)
-    )
+    ) as db_cursor:
+        used_slot_rows = await db_cursor.fetchall()
 
     used_slots = {
         row[0]
-        for row in sq_cursor.fetchall()
+        for row in used_slot_rows
     }
 
     slot = 1
@@ -98,12 +98,12 @@ def SQPutItemInInventory(
 
         amount_to_add = min(quantity, max_stack)
 
-        sq_cursor.execute(
+        await creation.sq_connection.execute(
             f"""
-                INSERT INTO {TABLE_INVENTORY}
+                INSERT INTO {creation.TABLE_INVENTORY}
                 (
-                    {ID_NAME},
-                    {ID_NAME_ITEM},
+                    {creation.ID_NAME},
+                    {creation.ID_NAME_ITEM},
                     quantity,
                     slot
                 )
@@ -117,12 +117,12 @@ def SQPutItemInInventory(
 
         slot += 1
 
-    sq_connection.commit()
+    await creation.sq_connection.commit()
 
     # Anything remaining couldn't be added.
     return quantity
 
-def SQPutItemInCustomSlot(
+async def SQPutItemInCustomSlot(
     user_id: int,
     item_id: int,
     slot: int,
@@ -141,27 +141,28 @@ def SQPutItemInCustomSlot(
     max_stack = item["max_stack"]
 
     # Check if the slot is already occupied
-    existing_stack = sq_cursor.execute(
+    async with creation.sq_connection.execute(
         f"""
             SELECT quantity
-            FROM {TABLE_INVENTORY}
-            WHERE {ID_NAME} = ?
+            FROM {creation.TABLE_INVENTORY}
+            WHERE {creation.ID_NAME} = ?
               AND slot = ?
         """,
         (user_id, slot)
-    ).fetchone()
+    ) as db_cursor:
+        existing_stack = await db_cursor.fetchone()
     
     if existing_stack is not None:
         return quantity
 
     amount_to_add = min(quantity, max_stack)
 
-    sq_cursor.execute(
+    await creation.sq_connection.execute(
         f"""
-            INSERT INTO {TABLE_INVENTORY}
+            INSERT INTO {creation.TABLE_INVENTORY}
             (
-                {ID_NAME},
-                {ID_NAME_ITEM},
+                {creation.ID_NAME},
+                {creation.ID_NAME_ITEM},
                 quantity,
                 slot
             )
@@ -170,12 +171,12 @@ def SQPutItemInCustomSlot(
         (user_id, item_id, amount_to_add, slot)
     )
 
-    sq_connection.commit()
+    await creation.sq_connection.commit()
 
     # Return any remaining items that couldn't be added
     return quantity - amount_to_add
 
-def SQSwap(
+async def SQSwap(
     user_id: int,
     id_from: int,
     id_to: int,
@@ -204,20 +205,20 @@ def SQSwap(
         return False, "Items cannot be swapped due to incompatible types and slots."
         
     # Perform the swap in the database
-    sq_cursor.execute(
+    await creation.sq_connection.execute(
         f"""
-            UPDATE {TABLE_INVENTORY}
-            SET {ID_NAME_ITEM} = CASE
+            UPDATE {creation.TABLE_INVENTORY}
+            SET {creation.ID_NAME_ITEM} = CASE
                 WHEN slot = ? THEN ?
                 WHEN slot = ? THEN ?
-                ELSE {ID_NAME_ITEM}
+                ELSE {creation.ID_NAME_ITEM}
             END,
             quantity = CASE
-                WHEN slot = ? THEN (SELECT quantity FROM {TABLE_INVENTORY} WHERE {ID_NAME} = ? AND slot = ?)
-                WHEN slot = ? THEN (SELECT quantity FROM {TABLE_INVENTORY} WHERE {ID_NAME} = ? AND slot = ?)
+                WHEN slot = ? THEN (SELECT quantity FROM {creation.TABLE_INVENTORY} WHERE {creation.ID_NAME} = ? AND slot = ?)
+                WHEN slot = ? THEN (SELECT quantity FROM {creation.TABLE_INVENTORY} WHERE {creation.ID_NAME} = ? AND slot = ?)
                 ELSE quantity
             END
-            WHERE {ID_NAME} = ? AND (slot = ? OR slot = ?)
+            WHERE {creation.ID_NAME} = ? AND (slot = ? OR slot = ?)
         """,
         (slot_from, id_to, slot_to, id_from,
          slot_from, user_id, slot_from,
@@ -225,19 +226,20 @@ def SQSwap(
          user_id, slot_from, slot_to)
     )
     
-    sq_connection.commit()
+    await creation.sq_connection.commit()
     return True, "Items swapped successfully."
 
-def SQDeleteItem(user_id: int, slot: int, amount: int) -> bool:
-    existing_stack = sq_cursor.execute(
+async def SQDeleteItem(user_id: int, slot: int, amount: int) -> bool:
+    async with creation.sq_connection.execute(
         f"""
             SELECT quantity
-            FROM {TABLE_INVENTORY}
-            WHERE {ID_NAME} = ?
+            FROM {creation.TABLE_INVENTORY}
+            WHERE {creation.ID_NAME} = ?
               AND slot = ?
         """,
         (user_id, slot)
-    ).fetchone()
+    ) as db_cursor:
+        existing_stack = await db_cursor.fetchone()
 
     if existing_stack is None:
         return False
@@ -250,24 +252,24 @@ def SQDeleteItem(user_id: int, slot: int, amount: int) -> bool:
     new_quantity = current_quantity - amount
 
     if new_quantity > 0:
-        sq_cursor.execute(
+        await creation.sq_connection.execute(
             f"""
-                UPDATE {TABLE_INVENTORY}
+                UPDATE {creation.TABLE_INVENTORY}
                 SET quantity = ?
-                WHERE {ID_NAME} = ?
+                WHERE {creation.ID_NAME} = ?
                   AND slot = ?
             """,
             (new_quantity, user_id, slot)
         )
     else:
-        sq_cursor.execute(
+        await creation.sq_connection.execute(
             f"""
-                DELETE FROM {TABLE_INVENTORY}
-                WHERE {ID_NAME} = ?
+                DELETE FROM {creation.TABLE_INVENTORY}
+                WHERE {creation.ID_NAME} = ?
                   AND slot = ?
             """,
             (user_id, slot)
         )
 
-    sq_connection.commit()
+    await creation.sq_connection.commit()
     return True

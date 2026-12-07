@@ -10,7 +10,7 @@ from ..helpers.delays import *
 
 from general_helpers.db_helpers import *
 
-from ..init.database.creation import *
+from ..init.database import creation
 
 import random
 import asyncio
@@ -361,14 +361,15 @@ async def attack(ctx: discord.ApplicationContext):
     boots_splash_protection = 0
 
     for equipment_slot in [SHIELD, HELMET, CHESTPLATE, LEGGINGS, BOOTS]:
-        equipment = sq_cursor.execute(
+        async with creation.sq_connection.execute(
             f"""
-                SELECT {ID_NAME_ITEM}
-                FROM {TABLE_INVENTORY}
-                WHERE {ID_NAME} = ? AND slot = ?
+                SELECT {creation.ID_NAME_ITEM}
+                FROM {creation.TABLE_INVENTORY}
+                WHERE {creation.ID_NAME} = ? AND slot = ?
             """,
             (user_id, equipment_slot)
-        ).fetchone()
+        ) as db_cursor:
+            equipment = await db_cursor.fetchone()
         
         if not equipment:
             continue
@@ -399,14 +400,15 @@ async def attack(ctx: discord.ApplicationContext):
             boots_defense_boost = defense_boost
             boots_splash_protection = splash_protection
     
-    weapon = sq_cursor.execute(
+    async with creation.sq_connection.execute(
         f"""
-            SELECT {ID_NAME_ITEM}
-            FROM {TABLE_INVENTORY}
-            WHERE {ID_NAME} = ? AND slot = ?
+            SELECT {creation.ID_NAME_ITEM}
+            FROM {creation.TABLE_INVENTORY}
+            WHERE {creation.ID_NAME} = ? AND slot = ?
         """,
         (user_id, WEAPON)
-    ).fetchone()
+    ) as db_cursor:
+        weapon = await db_cursor.fetchone()
     
     equipped_weapon = weapon[0] if weapon else None
     weapon_info = items_dict[equipped_weapon] if equipped_weapon else None
@@ -416,12 +418,12 @@ async def attack(ctx: discord.ApplicationContext):
     combined_defense_boost = shield_defense_boost + helmet_defense_boost + chestplate_defense_boost + leggings_defense_boost + boots_defense_boost
     combined_splash_protection = shield_splash_protection + helmet_splash_protection + chestplate_splash_protection + leggings_splash_protection + boots_splash_protection
 
-    player_base_damage, player_defense, player_health, player_speed, player_dexterity, crit_chance = DBGrab(
+    player_base_damage, player_defense, player_health, player_speed, player_dexterity, crit_chance = await DBGrab(
         user_id,
-        TABLE_STATS,
+        creation.TABLE_STATS,
         ["damage", "defense", "health", "speed", "dexterity", "critical_chance"],
-        ID_NAME,
-        sq_cursor
+        creation.ID_NAME,
+        creation.sq_connection
     )
 
     adjustions = {
@@ -469,17 +471,17 @@ async def attack(ctx: discord.ApplicationContext):
             
             if currency_rewards:
                 for key, coins in currency_rewards.items():
-                    DBIncrement(user_id, TABLE_CURRENCY, key, coins, ID_NAME, sq_cursor, sq_connection)
+                    await DBIncrement(user_id, creation.TABLE_CURRENCY, key, coins, creation.ID_NAME, creation.sq_connection)
                     rewards_message += f"+{coins} {str(key).replace('_', ' ').title()}!\n"
             
             if stats_rewards:
                 for key, value in stats_rewards.items():
-                    DBIncrement(user_id, TABLE_STATS, key, value, ID_NAME, sq_cursor, sq_connection)
+                    await DBIncrement(user_id, creation.TABLE_STATS, key, value, creation.ID_NAME, creation.sq_connection)
                     rewards_message += f"+{value} {str(key).replace('_', ' ').title()}!\n"
             
             # inventory rewards
             for item_id, quantity in guaranteed_loot.items():
-                SQPutItemInInventory(user_id, item_id, quantity)
+                await SQPutItemInInventory(user_id, item_id, quantity)
                 rewards_message += f"+{quantity} {items_dict[item_id]['name']}!\n"
             
             for item_id, (max_quantity, chance) in randomized_loot.items():
@@ -487,7 +489,7 @@ async def attack(ctx: discord.ApplicationContext):
                 
                 if chance > d1f:
                     quantity = random.randint(1, max_quantity)
-                    SQPutItemInInventory(user_id, item_id, quantity)
+                    await SQPutItemInInventory(user_id, item_id, quantity)
                     rewards_message += f"+{quantity} {items_dict[item_id]['name']}!\n"
             
             await ctx.send(rewards_message)
@@ -522,4 +524,4 @@ async def attack(ctx: discord.ApplicationContext):
         await battle_view.wait()
 
     # Update the player's health in the database after the battle.
-    DBUpdate(user_id, TABLE_STATS, {"health": player_health}, ID_NAME, sq_cursor, sq_connection)
+    await DBUpdate(user_id, creation.TABLE_STATS, {"health": player_health}, creation.ID_NAME, creation.sq_connection)

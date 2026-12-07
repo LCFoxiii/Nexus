@@ -2,10 +2,13 @@ from core.init_discord import *
 from core.env_setup import *
 from core.db_init import *
 from nexus import *
-from slimequest import *
+from slimequest.init.database import creation
+import asyncio
 
 @bot.event
 async def on_ready():
+    await init_nexus_db()
+    await creation.init_sq_db()
     print(f"SUCCESS: {bot.user} has been connected.")
 
 @bot.event
@@ -18,10 +21,10 @@ async def on_message(message: discord.Message):
 
     print(f"LOG: {message.author.name} talked. ID: {user_id}. Message: {message.content}")
 
-    EnsureIDExists(user_id)
+    await EnsureIDExists(user_id)
 
     # grab the xp and level from the database 
-    result = FetchLevelAndXP(user_id)
+    result = await FetchLevelAndXP(user_id)
     xp    = result[1]
     level = result[0]
 
@@ -40,12 +43,7 @@ async def on_message(message: discord.Message):
         print(f"LOG: User {message.author.name} leveled up to level {level}.")
 
     # update the database with the new xp and level
-    cursor.execute(
-        f"UPDATE {TABLE_NAME} SET level = ?, xp = ? WHERE user_id = ?",
-        (level, xp, user_id)
-    )
-
-    connection.commit()
+    await UpdateLevelAndXP(user_id, level, xp)
 
     print(f"LOG: User {message.author.name} talked. Level: {level}, XP: {xp}/{xp_required[level]}.")
 
@@ -53,7 +51,7 @@ print("ATTEMPT: Running the bot...")
 bot.run(TOKEN)
 
 print("ATTEMPT: Closing the database connection...")
-connection.close()
-sq_connection.close()
+asyncio.run(close_nexus_db())
+asyncio.run(creation.close_sq_db())
 print("SUCCESS: Database connection closed.")
 print("Thank you for using the bot! Have a great day!")

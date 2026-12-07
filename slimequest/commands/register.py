@@ -16,7 +16,7 @@ async def register(ctx: discord.ApplicationContext):
         await ctx.respond(f"TEMP: ERROR: User is already online!")
         return
 
-    if SQUserExists(user_id):
+    if await SQUserExists(user_id):
         await ctx.respond(f"TEMP: ERROR: User {ctx.author.name} already exists in the database. Please use \"/slimequest login\" to log in.", ephemeral=True)
         return
 
@@ -34,10 +34,11 @@ async def register(ctx: discord.ApplicationContext):
             continue
 
         # if user_name is already taken, ask for a new name
-        result = sq_cursor.execute(
-            f"SELECT * FROM {TABLE_USERS} WHERE name = ?",
+        async with creation.sq_connection.execute(
+            f"SELECT * FROM {creation.TABLE_USERS} WHERE name = ?",
             (un_content,)
-        ).fetchone() is not None
+        ) as db_cursor:
+            result = await db_cursor.fetchone() is not None
 
         if result:
             await ctx.respond(f"ERROR: Name {un_content} is already taken.")
@@ -69,65 +70,66 @@ async def register(ctx: discord.ApplicationContext):
         true_name = GetName(is_male, non_binary_mode)
 
         # Insert the user into the database
-        sq_cursor.execute(
-            f"INSERT INTO {TABLE_USERS} (id, name, true_name, gender) VALUES (?, ?, ?, ?)",
+        await creation.sq_connection.execute(
+            f"INSERT INTO {creation.TABLE_USERS} (id, name, true_name, gender) VALUES (?, ?, ?, ?)",
             (user_id, user_name.content, true_name, int_gender)
         )
         
         break
 
     # Other stuff.
-    sq_cursor.execute(
-        f"INSERT INTO {TABLE_CURRENCY} (id) VALUES (?)",
+    await creation.sq_connection.execute(
+        f"INSERT INTO {creation.TABLE_CURRENCY} (id) VALUES (?)",
         (user_id,)
     )
 
-    sq_cursor.execute(
-        f"INSERT INTO {TABLE_STATS} (id) VALUES (?)",
+    await creation.sq_connection.execute(
+        f"INSERT INTO {creation.TABLE_STATS} (id) VALUES (?)",
         (user_id,)
     )
+    await creation.sq_connection.commit()
 
     # Add the user to the online users set
     sq_online_users.add(user_id)
 
     await ctx.respond(f"Successfully registered user {user_name.content} with true name {true_name} and gender {int_gender}.")
     
-    SQPutItemInCustomSlot(
+    await SQPutItemInCustomSlot(
         user_id=user_id,
         item_id=WOODEN_SWORD,
         slot=WEAPON,
         quantity=1
     )
     
-    SQPutItemInCustomSlot(
+    await SQPutItemInCustomSlot(
         user_id=user_id,
         item_id=WOODEN_SHIELD,
         slot=SHIELD,
         quantity=1
     )
     
-    SQPutItemInCustomSlot(
+    await SQPutItemInCustomSlot(
         user_id=user_id,
         item_id=LEATHER_HELMET,
         slot=HELMET,
         quantity=1
     )
     
-    SQPutItemInCustomSlot(
+    await SQPutItemInCustomSlot(
         user_id=user_id,
         item_id=LEATHER_CHESTPLATE,
         slot=CHESTPLATE,
         quantity=1
     )
     
-    SQPutItemInCustomSlot(
+    await SQPutItemInCustomSlot(
         user_id=user_id,
         item_id=LEATHER_LEGGINGS,
         slot=LEGGINGS,
         quantity=1
     )
     
-    SQPutItemInCustomSlot(
+    await SQPutItemInCustomSlot(
         user_id=user_id,
         item_id=LEATHER_BOOTS,
         slot=BOOTS,

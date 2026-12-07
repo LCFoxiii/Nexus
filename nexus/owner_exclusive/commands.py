@@ -12,7 +12,7 @@ async def grant(ctx: discord.ApplicationContext, target: discord.Member):
     mention = target.mention
     user_id = target.id
 
-    GrantIDVIP(user_id)
+    await GrantIDVIP(user_id)
 
     print(f"LOG: Owner granted VIP to user {target.name} (ID: {user_id}).")
     await ctx.respond(f"Granted {mention} cool stuff!", ephemeral=True)
@@ -26,7 +26,7 @@ async def revoke(ctx: discord.ApplicationContext, target: discord.Member):
     mention = target.mention
     user_id = target.id
 
-    RevokeIDVIP(user_id)
+    await RevokeIDVIP(user_id)
 
     print(f"LOG: Owner revoked VIP from user {target.name} (ID: {user_id}).")
     await ctx.respond(f"Ungranted {mention} from cool stuff!", ephemeral=True)
@@ -40,12 +40,7 @@ async def blacklist(ctx: discord.ApplicationContext, target: discord.Member):
     mention = target.mention
     user_id = target.id
 
-    cursor.execute(
-        f"UPDATE {TABLE_NAME} SET rank = {ranks_dict['blacklisted']} WHERE user_id = ?",
-        (user_id,)
-    )
-
-    connection.commit()
+    await SetIDRank(user_id, ranks_dict['blacklisted'])
 
     print(f"LOG: Owner blacklisted user {target.name} (ID: {user_id}).")
     await ctx.respond(f"Blacklisted {mention}!", ephemeral=True)
@@ -59,12 +54,7 @@ async def unblacklist(ctx: discord.ApplicationContext, target: discord.Member):
     mention = target.mention
     user_id = target.id
 
-    cursor.execute(
-        f"UPDATE {TABLE_NAME} SET rank = {ranks_dict['normal']} WHERE user_id = ?",
-        (user_id,)
-    )
-
-    connection.commit()
+    await SetIDRank(user_id, ranks_dict['normal'])
 
     print(f"LOG: Owner unblacklisted user {target.name} (ID: {user_id}).")
     await ctx.respond(f"Unblacklisted {mention}!", ephemeral=True)

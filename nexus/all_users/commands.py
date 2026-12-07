@@ -3,11 +3,10 @@ import secrets
 
 from core.init_discord import (
     BasicIsBlacklistedMessage,
-    cursor,
     nexus,
     xp_required,
 )
-from core.db_init import EnsureIDExists, FetchLevelAndXP, TABLE_NAME
+from core.db_init import EnsureIDExists, FetchLevelAndXP, FetchIDRank
 from general_helpers.embed_helpers import EmbedPrep
 
 @nexus.command(name="random-number", description="Generates a random number.")
@@ -32,8 +31,8 @@ async def level(ctx: discord.ApplicationContext):
     if await BasicIsBlacklistedMessage(ctx):
         return
 
-    EnsureIDExists(user_id)
-    level, xp = FetchLevelAndXP(user_id)
+    await EnsureIDExists(user_id)
+    level, xp = await FetchLevelAndXP(user_id)
     xp_needed = xp_required[level]
 
     print(f"LOG: User {ctx.author.name} checked their level and XP. Level: {level}, XP: {xp}/{xp_needed}.")
@@ -57,7 +56,7 @@ async def check(ctx: discord.ApplicationContext, target: discord.Member):
         return
 
     target_id = target.id
-    EnsureIDExists(target_id)
+    await EnsureIDExists(target_id)
 
     print(f"LOG: User {ctx.author.name} checked stats for user {target.name} (ID: {target_id}).")
     embed = await EmbedPrep(target, f"{target.name}'s Stats", f"Stats for {target.name}")
@@ -70,19 +69,14 @@ async def check(ctx: discord.ApplicationContext, target: discord.Member):
     embed.add_field(name="Account Created", value=target.created_at.strftime("%Y-%m-%d %H:%M:%S"), inline=True)
     embed.add_field(name="Joined Server", value=target.joined_at.strftime("%Y-%m-%d %H:%M:%S"), inline=True)
 
-    level, xp = FetchLevelAndXP(target_id)
+    level, xp = await FetchLevelAndXP(target_id)
     xp_needed = xp_required[level]
     total_xp = sum(xp_required[:level]) + xp
     embed.add_field(name="Level", value=level, inline=True)
     embed.add_field(name="XP", value=f"{xp}/{xp_needed}", inline=True)
     embed.add_field(name="Total XP", value=total_xp, inline=True)
 
-    cursor.execute(
-        f"SELECT rank FROM {TABLE_NAME} WHERE user_id = ?",
-        (target_id,)
-    )
-    result = cursor.fetchone()
-    rank_value = result[0]
+    rank_value = await FetchIDRank(target_id)
     rank_name = ["normal", "vip", "blacklisted"][rank_value]
     embed.add_field(name="Rank", value=rank_name, inline=True)
 

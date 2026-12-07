@@ -1,4 +1,4 @@
-import sqlite3
+import aiosqlite
 
 import discord
 
@@ -20,8 +20,7 @@ from .env_setup import OWNER_ID
 # etc.                                    #
 # --------------------------------------- #
 
-connection = sqlite3.connect("nexus.db")
-cursor = connection.cursor()
+connection: aiosqlite.Connection | None = None
 
 TABLE_NAME = "users"
 
@@ -30,85 +29,150 @@ ranks = ["normal", "vip", "blacklisted"]
 ranks_dict = {rank: i for i, rank in enumerate(ranks)}
 print(f"SUCCESS: Ranks initialized. {ranks_dict}")
 
-print(f"ATTEMPT: Creating table {TABLE_NAME} if it does not exist...")
-connection.execute(
-    f"""
-    CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
-        user_id INTEGER PRIMARY KEY,
-        level INTEGER DEFAULT {ranks_dict['normal']},
-        xp INTEGER DEFAULT 0,
-        rank INTEGER DEFAULT 0
+table_columns: set[str] = set()
+
+
+def _require_connection() -> aiosqlite.Connection:
+    if connection is None:
+        raise RuntimeError("Nexus database is not initialized. Call init_nexus_db() first.")
+    return connection
+
+
+async def init_nexus_db() -> None:
+    global connection
+    global table_columns
+
+    if connection is not None:
+        return
+
+    connection = await aiosqlite.connect("nexus.db")
+
+    print(f"ATTEMPT: Creating table {TABLE_NAME} if it does not exist...")
+    await connection.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
+            user_id INTEGER PRIMARY KEY,
+            level INTEGER DEFAULT {ranks_dict['normal']},
+            xp INTEGER DEFAULT 0,
+            rank INTEGER DEFAULT 0
+        )
+    """
     )
-"""
-)
-print(f"SUCCESS: Table {TABLE_NAME} created or already exists.")
+    await connection.commit()
+    print(f"SUCCESS: Table {TABLE_NAME} created or already exists.")
 
-print("ATTEMPT: Attempting migration check...")
-cursor.execute(f"PRAGMA table_info({TABLE_NAME})")
-table_columns = {row[1] for row in cursor.fetchall()}
+    print("ATTEMPT: Attempting migration check...")
+    async with connection.execute(f"PRAGMA table_info({TABLE_NAME})") as pragma_cursor:
+        rows = await pragma_cursor.fetchall()
+        table_columns = {row[1] for row in rows}
 
 
-def EnsureIDExists(user_id: int) -> None:
-    cursor.execute(
+async def close_nexus_db() -> None:
+    global connection
+
+    if connection is None:
+        return
+
+    await connection.close()
+    connection = None
+
+
+async def EnsureIDExists(user_id: int) -> None:
+    conn = _require_connection()
+    await conn.execute(
         f"INSERT OR IGNORE INTO {TABLE_NAME} (user_id) VALUES (?)",
         (user_id,)
     )
-    connection.commit()
+    await conn.commit()
 
 
 def IsOwner(ctx: discord.ApplicationContext) -> bool:
     return ctx.author.id == OWNER_ID
 
 
-def IsIDVIP(user_id: int) -> bool:
-    cursor.execute(
+async def IsIDVIP(user_id: int) -> bool:
+    conn = _require_connection()
+    async with conn.execute(
         f"SELECT * FROM {TABLE_NAME} WHERE user_id = ? AND rank = {ranks_dict['vip']}",
         (user_id,)
-    )
-    result = cursor.fetchone()
+    ) as db_cursor:
+        result = await db_cursor.fetchone()
     return result is not None
 
 
-def IsAuthorVIP(ctx: discord.ApplicationContext) -> bool:
+async def IsAuthorVIP(ctx: discord.ApplicationContext) -> bool:
     user_id = ctx.author.id
-    return IsIDVIP(user_id)
+    return await IsIDVIP(user_id)
 
 
-def GrantIDVIP(user_id: int) -> None:
-    EnsureIDExists(user_id)
-    cursor.execute(
+async def GrantIDVIP(user_id: int) -> None:
+    conn = _require_connection()
+    await EnsureIDExists(user_id)
+    await conn.execute(
         f"UPDATE {TABLE_NAME} SET rank = {ranks_dict['vip']} WHERE user_id = ?",
         (user_id,)
     )
-    connection.commit()
+    await conn.commit()
 
 
-def RevokeIDVIP(user_id: int) -> None:
-    EnsureIDExists(user_id)
-    cursor.execute(
+async def RevokeIDVIP(user_id: int) -> None:
+    conn = _require_connection()
+    await EnsureIDExists(user_id)
+    await conn.execute(
         f"UPDATE {TABLE_NAME} SET rank = {ranks_dict['normal']} WHERE user_id = ?",
         (user_id,)
     )
-    connection.commit()
+    await conn.commit()
 
 
-def FetchLevelAndXP(user_id: int) -> tuple[int, int]:
-    EnsureIDExists(user_id)
-    cursor.execute(
+async def FetchLevelAndXP(user_id: int) -> tuple[int, int]:
+    conn = _require_connection()
+    await EnsureIDExists(user_id)
+    async with conn.execute(
         f"SELECT level, xp FROM {TABLE_NAME} WHERE user_id = ?",
         (user_id,)
-    )
-
-    result = cursor.fetchone()
+    ) as db_cursor:
+        result = await db_cursor.fetchone()
     return result[0], result[1]
 
 
-def IsIDBlacklisted(user_id: int) -> bool:
-    cursor.execute(
+async def UpdateLevelAndXP(user_id: int, level: int, xp: int) -> None:
+    conn = _require_connection()
+    await conn.execute(
+        f"UPDATE {TABLE_NAME} SET level = ?, xp = ? WHERE user_id = ?",
+        (level, xp, user_id)
+    )
+    await conn.commit()
+
+
+async def SetIDRank(user_id: int, rank: int) -> None:
+    conn = _require_connection()
+    await EnsureIDExists(user_id)
+    await conn.execute(
+        f"UPDATE {TABLE_NAME} SET rank = ? WHERE user_id = ?",
+        (rank, user_id)
+    )
+    await conn.commit()
+
+
+async def FetchIDRank(user_id: int) -> int:
+    conn = _require_connection()
+    await EnsureIDExists(user_id)
+    async with conn.execute(
+        f"SELECT rank FROM {TABLE_NAME} WHERE user_id = ?",
+        (user_id,)
+    ) as db_cursor:
+        result = await db_cursor.fetchone()
+    return result[0]
+
+
+async def IsIDBlacklisted(user_id: int) -> bool:
+    conn = _require_connection()
+    async with conn.execute(
         f"SELECT * FROM {TABLE_NAME} WHERE user_id = ? AND rank = {ranks_dict['blacklisted']}",
         (user_id,)
-    )
-    result = cursor.fetchone()
+    ) as db_cursor:
+        result = await db_cursor.fetchone()
     return result is not None
 
 
@@ -121,7 +185,7 @@ async def BasicIsNotOwnerMessage(ctx: discord.ApplicationContext) -> bool:
 
 
 async def BasicIsNotVIPMessage(ctx: discord.ApplicationContext) -> bool:
-    if not IsAuthorVIP(ctx):
+    if not await IsAuthorVIP(ctx):
         await ctx.respond("ERROR: You are NOT a VIP!", ephemeral=True)
         print(f"LOG: User {ctx.author.name} attempted to use a VIP command without being a VIP.")
         return True
@@ -129,7 +193,7 @@ async def BasicIsNotVIPMessage(ctx: discord.ApplicationContext) -> bool:
 
 
 async def BasicIsBlacklistedMessage(ctx: discord.ApplicationContext) -> bool:
-    if IsIDBlacklisted(ctx.author.id):
+    if await IsIDBlacklisted(ctx.author.id):
         await ctx.respond("ERROR: Womp womp, you're not able to use the bot now.", ephemeral=True)
         return True
     return False

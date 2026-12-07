@@ -4,7 +4,7 @@ from ..helpers.user_exists import *
 from ..helpers.adjust_to_percentage import *
 
 from core.init_discord import *
-from ..init.database.creation import *
+from ..init.database import creation
 
 from general_helpers.find_user import *
 from general_helpers.embed_helpers import *
@@ -16,7 +16,7 @@ async def profile(ctx: discord.ApplicationContext, user: discord.User = None):
 
     user_id = user.id
 
-    if not SQUserExists(user_id):
+    if not await SQUserExists(user_id):
         await ctx.respond(f"ERROR: User {user.name} does not exist in the database. Please use \"/slimequest register\" to register yourself.", ephemeral=True)
         print(f"LOG: User {user.name} attempted to view a profile but does not exist in the database.")
         return
@@ -25,20 +25,23 @@ async def profile(ctx: discord.ApplicationContext, user: discord.User = None):
     # no need to check if user is None.
     user = await FindUserByID(user_id)
 
-    result_user = sq_cursor.execute(
-        f"SELECT name, gender FROM {TABLE_USERS} WHERE {ID_NAME} = ?",
+    async with creation.sq_connection.execute(
+        f"SELECT name, gender FROM {creation.TABLE_USERS} WHERE {creation.ID_NAME} = ?",
         (user_id,)
-    ).fetchone()
-    
-    result_currency = sq_cursor.execute(
-        f"SELECT {COPPER}, {SILVER}, {GOLD} FROM {TABLE_CURRENCY} WHERE {ID_NAME} = ?",
-        (user_id,)
-    ).fetchone()
+    ) as db_cursor:
+        result_user = await db_cursor.fetchone()
 
-    result_stats = sq_cursor.execute(
-        f"SELECT {LEVEL}, {XP}, {HEALTH}, {MANA}, {DEXTERITY}, {STRENGTH}, {DEFENSE}, {SPEED}, {DAMAGE}, {CRITICAL_CHANCE} FROM {TABLE_STATS} WHERE {ID_NAME} = ?",
+    async with creation.sq_connection.execute(
+        f"SELECT {creation.COPPER}, {creation.SILVER}, {creation.GOLD} FROM {creation.TABLE_CURRENCY} WHERE {creation.ID_NAME} = ?",
         (user_id,)
-    ).fetchone()
+    ) as db_cursor:
+        result_currency = await db_cursor.fetchone()
+
+    async with creation.sq_connection.execute(
+        f"SELECT {creation.LEVEL}, {creation.XP}, {creation.HEALTH}, {creation.MANA}, {creation.DEXTERITY}, {creation.STRENGTH}, {creation.DEFENSE}, {creation.SPEED}, {creation.DAMAGE}, {creation.CRITICAL_CHANCE} FROM {creation.TABLE_STATS} WHERE {creation.ID_NAME} = ?",
+        (user_id,)
+    ) as db_cursor:
+        result_stats = await db_cursor.fetchone()
     
     name, gender = result_user
     copper, silver, gold = result_currency

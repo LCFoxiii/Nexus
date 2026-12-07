@@ -91,24 +91,24 @@ class SQInventoryInspectEntries(discord.ui.View):
             equip_item = self.slot_entries[special_slot]
             
             if SQInventorySlotHasNoItems(equip_item):
-                SQMoveItemToEmptySlot(self.author.id, item_slot, special_slot)
+                await SQMoveItemToEmptySlot(self.author.id, item_slot, special_slot)
                 button.disabled = True
                 self.exit_loop = True
             else:
-                SQSwap(self.author.id, item_id, equip_item["item_id"], item_slot, special_slot)
+                await SQSwap(self.author.id, item_id, equip_item["item_id"], item_slot, special_slot)
 
             await interaction.message.edit(view=self)
             await interaction.response.send_message(f"Equipped {item_name}.", ephemeral=True)
         
         elif button.label == "Unequip":
-            empty_slot = SQFindFirstEmptySlot(self.author.id)
+            empty_slot = await SQFindFirstEmptySlot(self.author.id)
             
             if empty_slot is None:
                 await interaction.response.send_message("No empty slot available to unequip the item. Throw out some items to make space.", ephemeral=True)
                 self.stop()
                 return
                 
-            SQMoveItemToEmptySlot(self.author.id, item_slot, empty_slot)
+            await SQMoveItemToEmptySlot(self.author.id, item_slot, empty_slot)
             
             button.disabled = True
             self.exit_loop = True
@@ -164,7 +164,7 @@ class SQInventoryInspectEntries(discord.ui.View):
 
         if confirmation.confirmation:
             selected_slot = self.slot_entries[self.cursor_position]
-            SQDeleteItem(self.author.id, selected_slot["slot"], amount)
+            await SQDeleteItem(self.author.id, selected_slot["slot"], amount)
             await interaction.followup.send(f"Successfully threw away {amount} of the item.", ephemeral=True)
         else:
             await interaction.followup.send("Item throw canceled.", ephemeral=True)
@@ -215,7 +215,7 @@ class SQInventoryInspectEntries(discord.ui.View):
             else:
                 coins.append(0)
         
-        SQSellItem(user_id, selected_slot["slot"], amount, coins)
+        await SQSellItem(user_id, selected_slot["slot"], amount, coins)
         
         await interaction.followup.send(f"Successfully sold {amount} of the item for {coins[0]} copper, {coins[1]} silver, and {coins[2]} gold.", ephemeral=True)
         
@@ -308,7 +308,7 @@ class SQInventoryMainUI(discord.ui.View):
             return
 
         self.cursor_position = cursor_index
-        inventory_items = SQGetInventoryItems(self.author.id)
+        inventory_items = await SQGetInventoryItems(self.author.id)
         await self.refresh_inventory_message(inventory_items)
         await interaction.followup.send(f"Moved cursor to {category}:{cat_slot}.", ephemeral=True)
     
@@ -345,9 +345,9 @@ class SQInventoryMainUI(discord.ui.View):
                 source_slot = from_slot if not SQInventorySlotHasNoItems(from_slot) else to_slot
                 target_slot = to_slot if source_slot is from_slot else from_slot
 
-                SQMoveItemToEmptySlot(self.author.id, source_slot["slot"], target_slot["slot"])
+                await SQMoveItemToEmptySlot(self.author.id, source_slot["slot"], target_slot["slot"])
                 await interaction.response.send_message("Item moved successfully.", ephemeral=True)
-                inventory_items = SQGetInventoryItems(self.author.id)
+                inventory_items = await SQGetInventoryItems(self.author.id)
                 await self.refresh_inventory_message(inventory_items)
 
             else:
@@ -356,7 +356,7 @@ class SQInventoryMainUI(discord.ui.View):
                 await confirm_view.wait()
 
                 if confirm_view.result:
-                    result_swap, reason = SQSwap(
+                    result_swap, reason = await SQSwap(
                         self.author.id,
                         from_slot["item_id"],
                         to_slot["item_id"],
@@ -368,7 +368,7 @@ class SQInventoryMainUI(discord.ui.View):
                         reason if not result_swap else "Items swapped successfully.",
                         ephemeral=True,
                     )
-                    inventory_items = SQGetInventoryItems(self.author.id)
+                    inventory_items = await SQGetInventoryItems(self.author.id)
                     await self.refresh_inventory_message(inventory_items)
                 else:
                     await interaction.followup.send("Item swap canceled.", ephemeral=True)
@@ -473,7 +473,7 @@ async def inventory(ctx: discord.ApplicationContext):
     exit_main_loop = False
     main_msg = await ctx.respond("Please wait.")
     cursor_position = 0
-    inventory_items = SQGetInventoryItems(user_id)
+    inventory_items = await SQGetInventoryItems(user_id)
 
     embed, sections, slot_entries = SQBuildInventoryState(ctx.author.name, inventory_items, cursor_position)
     embed.color = discord.Color(await GetDominantRGB(ctx.author))
@@ -493,7 +493,7 @@ async def inventory(ctx: discord.ApplicationContext):
 
         await asyncio.sleep(ASYNCIO_SLEEP_DELAY)
 
-        inventory_items = SQGetInventoryItems(user_id)
+        inventory_items = await SQGetInventoryItems(user_id)
 
         embed, sections, slot_entries = SQBuildInventoryState(ctx.author.name, inventory_items, cursor_position)
         embed.color = discord.Color(await GetDominantRGB(ctx.author))

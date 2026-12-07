@@ -1,6 +1,6 @@
 from .items import *
 from core.init_discord import *
-from ..init.database.creation import *
+from ..init.database import creation
 
 # I gave up trying to split these into separate files.
 SELECTED_ITEM = "->" # cursor's design.
@@ -23,24 +23,25 @@ def SQInventorySlotHasNoItems(slot_entry):
     return slot_entry is None or slot_entry.get("item_id") is None
 
 
-def SQMoveItemToEmptySlot(user_id, slot_from, slot_to):
-    sq_cursor.execute(
+async def SQMoveItemToEmptySlot(user_id, slot_from, slot_to):
+    await creation.sq_connection.execute(
         f"""
-            UPDATE {TABLE_INVENTORY}
+            UPDATE {creation.TABLE_INVENTORY}
             SET slot = ?
-            WHERE {ID_NAME} = ?
+            WHERE {creation.ID_NAME} = ?
               AND slot = ?
         """,
         (slot_to, user_id, slot_from)
     )
-    sq_connection.commit()
+    await creation.sq_connection.commit()
 
 
-def SQGetInventoryItems(user_id):
-    return sq_cursor.execute(
-        f"SELECT item_id, quantity, slot FROM {TABLE_INVENTORY} WHERE {ID_NAME} = ? ORDER BY slot ASC",
+async def SQGetInventoryItems(user_id):
+    async with creation.sq_connection.execute(
+        f"SELECT item_id, quantity, slot FROM {creation.TABLE_INVENTORY} WHERE {creation.ID_NAME} = ? ORDER BY slot ASC",
         (user_id,)
-    ).fetchall()
+    ) as db_cursor:
+        return await db_cursor.fetchall()
 
 
 def SQResolveInventoryCursorIndex(category, cat_slot):
@@ -155,17 +156,18 @@ def SQGetSpecialSlotFromType(item_type, armor_subtype):
     else:
         return None
     
-def SQFindFirstEmptySlot(user_id) -> int | None:
-    sq_cursor.execute(
+async def SQFindFirstEmptySlot(user_id) -> int | None:
+    async with creation.sq_connection.execute(
         f"""
             SELECT slot
-            FROM {TABLE_INVENTORY}
-            WHERE {ID_NAME} = ?
+            FROM {creation.TABLE_INVENTORY}
+            WHERE {creation.ID_NAME} = ?
             ORDER BY slot ASC
         """,
         (user_id,)
-    )
-    occupied_slots = {row[0] for row in sq_cursor.fetchall()}
+    ) as db_cursor:
+        occupied_rows = await db_cursor.fetchall()
+    occupied_slots = {row[0] for row in occupied_rows}
 
     for slot in range(INVENTORY_SLOT_START, INVENTORY_SLOT_END + 1):
         if slot not in occupied_slots:
@@ -182,33 +184,32 @@ def IsItemSellable(item_id):
     return any(value is not None for value in values.values())
 
 
-def SQIncCurrency(user_id, copper=0, silver=0, gold=0):
-    sq_cursor.execute(
+async def SQIncCurrency(user_id, copper=0, silver=0, gold=0):
+    await creation.sq_connection.execute(
         f"""
-            UPDATE {TABLE_CURRENCY}
+            UPDATE {creation.TABLE_CURRENCY}
             SET copper_slime_coins = copper_slime_coins + ?,
                 silver_slime_coins = silver_slime_coins + ?,
                 gold_slime_coins = gold_slime_coins + ?
-            WHERE {ID_NAME} = ?
+            WHERE {creation.ID_NAME} = ?
         """,
         (copper, silver, gold, user_id)
     )
-    sq_connection.commit()
+    await creation.sq_connection.commit()
 
-def SQSellItem(user_id: int, slot: int, amount: int, coins: list) -> bool:
+async def SQSellItem(user_id: int, slot: int, amount: int, coins: list) -> bool:
     
     # Check if the slot is occupied
-    sq_cursor.execute(
+    async with creation.sq_connection.execute(
         f"""
-            SELECT {ID_NAME_ITEM}, quantity
-            FROM {TABLE_INVENTORY}
-            WHERE {ID_NAME} = ?
+            SELECT {creation.ID_NAME_ITEM}, quantity
+            FROM {creation.TABLE_INVENTORY}
+            WHERE {creation.ID_NAME} = ?
               AND slot = ?
         """,
         (user_id, slot)
-    )
-
-    existing_stack = sq_cursor.fetchone()
+    ) as db_cursor:
+        existing_stack = await db_cursor.fetchone()
 
     if existing_stack is None:
         return False
@@ -221,27 +222,27 @@ def SQSellItem(user_id: int, slot: int, amount: int, coins: list) -> bool:
     new_quantity = current_quantity - amount
 
     if new_quantity > 0:
-        sq_cursor.execute(
+        await creation.sq_connection.execute(
             f"""
-                UPDATE {TABLE_INVENTORY}
+                UPDATE {creation.TABLE_INVENTORY}
                 SET quantity = ?
-                WHERE {ID_NAME} = ?
+                WHERE {creation.ID_NAME} = ?
                   AND slot = ?
             """,
             (new_quantity, user_id, slot)
         )
     else:
-        sq_cursor.execute(
+        await creation.sq_connection.execute(
             f"""
-                DELETE FROM {TABLE_INVENTORY}
-                WHERE {ID_NAME} = ?
+                DELETE FROM {creation.TABLE_INVENTORY}
+                WHERE {creation.ID_NAME} = ?
                   AND slot = ?
             """,
             (user_id, slot)
         )
 
     copper, silver, gold = coins
-    SQIncCurrency(user_id, copper=copper, silver=silver, gold=gold)
+    await SQIncCurrency(user_id, copper=copper, silver=silver, gold=gold)
 
-    sq_connection.commit()
+    await creation.sq_connection.commit()
     return True

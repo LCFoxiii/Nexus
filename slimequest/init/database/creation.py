@@ -1,8 +1,6 @@
-import sqlite3
+import aiosqlite
 
-sq_connection = sqlite3.connect("slimequest.db")
-
-sq_cursor = sq_connection.cursor()
+sq_connection: aiosqlite.Connection | None = None
 
 # just to make it easier to find tables and stuff.
 TABLE_USERS     = "sq_users"
@@ -17,35 +15,10 @@ ID_NAME = "id"
 ID_NAME_INSTANCE = "instance_id"
 ID_NAME_ITEM = "item_id"
 
-# enable foreign keys
-sq_cursor.execute("PRAGMA foreign_keys = ON")
-
-# users
-sq_cursor.execute(
-    f"""
-        CREATE TABLE IF NOT EXISTS {TABLE_USERS} (
-            {ID_NAME} INTEGER PRIMARY KEY,
-            name VARCHAR(32) NOT NULL,
-            true_name TEXT NOT NULL,
-            gender INTEGER DEFAULT NULL
-        )
-    """
-)
-
 # currency
 COPPER = "copper_slime_coins"
 SILVER = "silver_slime_coins"
 GOLD = "gold_slime_coins"
-sq_cursor.execute(
-    f"""
-        CREATE TABLE IF NOT EXISTS {TABLE_CURRENCY} (
-            {ID_NAME} INTEGER PRIMARY KEY,
-            {COPPER} INTEGER NOT NULL DEFAULT 0,
-            {SILVER} INTEGER NOT NULL DEFAULT 0,
-            {GOLD} INTEGER NOT NULL DEFAULT 0
-        )
-    """
-)
 
 # stats
 LEVEL = "level"
@@ -58,52 +31,102 @@ DEFENSE = "defense"
 SPEED = "speed"
 DAMAGE = "damage"
 CRITICAL_CHANCE = "critical_chance"
-sq_cursor.execute(
-    f"""
-        CREATE TABLE IF NOT EXISTS {TABLE_STATS} (
-            {ID_NAME} INTEGER PRIMARY KEY,
-            {LEVEL} INTEGER NOT NULL DEFAULT 0,
-            {XP} INTEGER NOT NULL DEFAULT 0,
-            {HEALTH} INTEGER NOT NULL DEFAULT 100,
-            {MANA} INTEGER NOT NULL DEFAULT 100,
-            {DEXTERITY} INTEGER NOT NULL DEFAULT 0 CHECK (dexterity >= 0 AND dexterity <= 100),
-            {STRENGTH} INTEGER NOT NULL DEFAULT 0 CHECK (strength >= 0),
-            {DEFENSE} INTEGER NOT NULL DEFAULT 0 CHECK (defense >= 0),
-            {SPEED} INTEGER NOT NULL DEFAULT 10 CHECK (speed >= 0 AND speed <= 100),
-            {DAMAGE} INTEGER NOT NULL DEFAULT 30 CHECK (damage >= 0),
-            {CRITICAL_CHANCE} INTEGER NOT NULL DEFAULT 0 CHECK (critical_chance >= 0 AND critical_chance <= 200)
-        )
-    """
-)
+
+def _require_sq_connection() -> aiosqlite.Connection:
+    if sq_connection is None:
+        raise RuntimeError("SlimeQuest database is not initialized. Call init_sq_db() first.")
+    return sq_connection
+
+async def init_sq_db() -> None:
+    global sq_connection
+
+    if sq_connection is not None:
+        return
+
+    sq_connection = await aiosqlite.connect("slimequest.db")
+
+    # enable foreign keys
+    await sq_connection.execute("PRAGMA foreign_keys = ON")
+
+    # users
+    await sq_connection.execute(
+        f"""
+            CREATE TABLE IF NOT EXISTS {TABLE_USERS} (
+                {ID_NAME} INTEGER PRIMARY KEY,
+                name VARCHAR(32) NOT NULL,
+                true_name TEXT NOT NULL,
+                gender INTEGER DEFAULT NULL
+            )
+        """
+    )
+    
+    await sq_connection.execute(
+        f"""
+            CREATE TABLE IF NOT EXISTS {TABLE_CURRENCY} (
+                {ID_NAME} INTEGER PRIMARY KEY,
+                {COPPER} INTEGER NOT NULL DEFAULT 0,
+                {SILVER} INTEGER NOT NULL DEFAULT 0,
+                {GOLD} INTEGER NOT NULL DEFAULT 0
+            )
+        """
+    )
+
+    await sq_connection.execute(
+        f"""
+            CREATE TABLE IF NOT EXISTS {TABLE_STATS} (
+                {ID_NAME} INTEGER PRIMARY KEY,
+                {LEVEL} INTEGER NOT NULL DEFAULT 0,
+                {XP} INTEGER NOT NULL DEFAULT 0,
+                {HEALTH} INTEGER NOT NULL DEFAULT 100,
+                {MANA} INTEGER NOT NULL DEFAULT 100,
+                {DEXTERITY} INTEGER NOT NULL DEFAULT 0 CHECK (dexterity >= 0 AND dexterity <= 100),
+                {STRENGTH} INTEGER NOT NULL DEFAULT 0 CHECK (strength >= 0),
+                {DEFENSE} INTEGER NOT NULL DEFAULT 0 CHECK (defense >= 0),
+                {SPEED} INTEGER NOT NULL DEFAULT 10 CHECK (speed >= 0 AND speed <= 100),
+                {DAMAGE} INTEGER NOT NULL DEFAULT 30 CHECK (damage >= 0),
+                {CRITICAL_CHANCE} INTEGER NOT NULL DEFAULT 0 CHECK (critical_chance >= 0 AND critical_chance <= 200)
+            )
+        """
+    )
 
 
-# instance
-sq_cursor.execute(
-    f"""
-        CREATE TABLE IF NOT EXISTS {TABLE_INSTANCE} (
-            {ID_NAME_INSTANCE} INTEGER PRIMARY KEY AUTOINCREMENT
-        )
-    """
-)
+    # instance
+    await sq_connection.execute(
+        f"""
+            CREATE TABLE IF NOT EXISTS {TABLE_INSTANCE} (
+                {ID_NAME_INSTANCE} INTEGER PRIMARY KEY AUTOINCREMENT
+            )
+        """
+    )
 
-# inventory
-# this allows slot 0 and below, but i need this for equipment and other specialized slots.
-sq_cursor.execute(
-    f"""
-        CREATE TABLE IF NOT EXISTS {TABLE_INVENTORY} (
-            {ID_NAME} INTEGER NOT NULL,
-            {ID_NAME_ITEM} INTEGER NOT NULL,
-            {ID_NAME_INSTANCE} INTEGER DEFAULT NULL,
-            slot INTEGER NOT NULL CHECK (slot <= 32),
-            quantity INTEGER NOT NULL DEFAULT 1,
+    await sq_connection.execute(
+        f"""
+            CREATE TABLE IF NOT EXISTS {TABLE_INVENTORY} (
+                {ID_NAME} INTEGER NOT NULL,
+                {ID_NAME_ITEM} INTEGER NOT NULL,
+                {ID_NAME_INSTANCE} INTEGER DEFAULT NULL,
+                slot INTEGER NOT NULL CHECK (slot <= 32),
+                quantity INTEGER NOT NULL DEFAULT 1,
 
-            FOREIGN KEY ({ID_NAME_INSTANCE})
-                REFERENCES {TABLE_INSTANCE}({ID_NAME_INSTANCE}),
+                FOREIGN KEY ({ID_NAME_INSTANCE})
+                    REFERENCES {TABLE_INSTANCE}({ID_NAME_INSTANCE}),
 
-            UNIQUE ({ID_NAME}, slot)
-        )
-    """
-)
+                UNIQUE ({ID_NAME}, slot)
+            )
+        """
+    )
+
+    await sq_connection.commit()
+
+
+async def close_sq_db() -> None:
+    global sq_connection
+
+    if sq_connection is None:
+        return
+
+    await sq_connection.close()
+    sq_connection = None
 
 # possible entries?
 

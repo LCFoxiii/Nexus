@@ -1,4 +1,4 @@
-from .init.database.creation import *
+from .init.database import creation
 from .init.lore.names        import *
 from .init.users.user        import *
 
