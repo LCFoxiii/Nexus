@@ -7,7 +7,53 @@ from core.init_discord import (
     xp_required,
 )
 from core.db_init import EnsureIDExists, FetchLevelAndXP, FetchIDRank
+from core.env_setup import *
+from general_helpers.find_user import FindUserByID
 from general_helpers.embed_helpers import EmbedPrep
+
+class FeedbackModal(discord.ui.Modal):
+    def __init__(self):
+        super().__init__(title="Feedback Form")
+
+        self.feedback_title = discord.ui.InputText(
+            label="Feedback Title",
+            placeholder="Enter a title for your feedback",
+            required=True,
+            max_length=100
+        )
+        
+        self.feedback_content = discord.ui.InputText(
+            label="Feedback Content",
+            placeholder="Enter your feedback here",
+            style=discord.InputTextStyle.long,
+            required=True,
+            max_length=1000
+        )
+        
+        self.add_item(self.feedback_title)
+        self.add_item(self.feedback_content)
+    
+    async def callback(self, interaction: discord.Interaction):
+        title = self.feedback_title.value.strip()
+        content = self.feedback_content.value.strip()
+
+        print(f"LOG: User {interaction.user.name} submitted feedback with title '{title}' and content '{content}'.")
+
+        owner = await FindUserByID(OWNER_ID)
+        embed = await EmbedPrep(interaction.user, f"Feedback from {interaction.user.name}", f"id: {interaction.user.id}")
+        
+        embed.add_field(name="Title", value=title, inline=False)
+        embed.add_field(name="Content", value=content, inline=False)
+        
+        embed.set_thumbnail(url=interaction.user.display_avatar.url)
+        
+        owner_dm = await owner.create_dm()
+        await owner_dm.send(embed=embed)
+        await interaction.response.send_message(
+            "Successfully submitted your feedback! Thank you.",
+            ephemeral=True
+        )
+
 
 @nexus.command(name="random-number", description="Generates a random number.")
 async def random_number(ctx: discord.ApplicationContext, min_value: int, max_value: int):
@@ -90,3 +136,11 @@ async def check(ctx: discord.ApplicationContext, target: discord.User,):
     embed.add_field(name="Rank", value=rank_name, inline=True)
 
     await ctx.respond(embed=embed)
+
+@nexus.command(name="feedback", description="Sends feedback to the bot developers.")
+async def feedback(ctx: discord.ApplicationContext):
+    if await BasicIsBlacklistedMessage(ctx):
+        return
+
+    modal = FeedbackModal()
+    await ctx.send_modal(modal)

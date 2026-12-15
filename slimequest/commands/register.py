@@ -4,6 +4,8 @@ from ..init.lore.names import *
 from ..init.users.user import *
 
 from ..helpers.put_in_inventory import *
+from general_helpers.username_filter import *
+import re
 
 # TODO: Fix the response.
 # TODO: TODO: TODO: idk.
@@ -59,6 +61,20 @@ class SQRegisterModal(discord.ui.Modal):
         if result:
             await interaction.response.send_message(
                 f"ERROR: Name {user_name} is already taken. Please use `/slimequest register` again.",
+                ephemeral=True
+            )
+            return
+        
+        if not re.fullmatch(r"[A-Za-z0-9_]+", user_name):
+            await interaction.response.send_message(
+                "ERROR: Character name can only contain letters, numbers, and underscores. (A-Z, a-z, 0-9, _)",
+                ephemeral=True
+            )
+            return
+        
+        if IsUsernameBad(user_name):
+            await interaction.response.send_message(
+                "ERROR: Character name contains inappropriate content. Please choose a different name.",
                 ephemeral=True
             )
             return

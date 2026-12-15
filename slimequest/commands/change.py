@@ -2,6 +2,8 @@ from core.init_discord import *
 from ..helpers.user_exists import *
 from ..init.lore.names import *
 from ..init.users.user import *
+from general_helpers.username_filter import *
+import re
 
 class SQChangeModal(discord.ui.Modal):
     def __init__(self, user_id: int):
@@ -48,6 +50,20 @@ class SQChangeModal(discord.ui.Modal):
         if not await SQUserExists(self.user_id):
             await interaction.response.send_message(
                 "ERROR: You don't have a SlimeQuest account.",
+                ephemeral=True
+            )
+            return
+        
+        if not re.fullmatch(r"[A-Za-z0-9_]+", user_name):
+            await interaction.response.send_message(
+                "ERROR: Character name can only contain letters, numbers, and underscores. (A-Z, a-z, 0-9, _)",
+                ephemeral=True
+            )
+            return
+        
+        if IsUsernameBad(user_name):
+            await interaction.response.send_message(
+                "ERROR: Character name contains inappropriate content. Please choose a different name.",
                 ephemeral=True
             )
             return
