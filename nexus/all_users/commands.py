@@ -51,7 +51,7 @@ async def id_(ctx: discord.ApplicationContext):
 
 
 @nexus.command(name="check", description="Checks a user's stats.")
-async def check(ctx: discord.ApplicationContext, target: discord.Member):
+async def check(ctx: discord.ApplicationContext, target: discord.User,):
     if await BasicIsBlacklistedMessage(ctx):
         return
 
@@ -67,7 +67,16 @@ async def check(ctx: discord.ApplicationContext, target: discord.Member):
     embed.add_field(name="Display Name", value=target.display_name, inline=True)
     embed.add_field(name="ID", value=target.id, inline=True)
     embed.add_field(name="Account Created", value=target.created_at.strftime("%Y-%m-%d %H:%M:%S"), inline=True)
-    embed.add_field(name="Joined Server", value=target.joined_at.strftime("%Y-%m-%d %H:%M:%S"), inline=True)
+    if isinstance(target, discord.Member):
+        joined_at = target.joined_at.strftime("%Y-%m-%d %H:%M:%S")
+    else:
+        joined_at = "Not available in DMs"
+
+    embed.add_field(
+        name="Joined Server",
+        value=joined_at,
+        inline=True
+    )
 
     level, xp = await FetchLevelAndXP(target_id)
     xp_needed = xp_required[level]

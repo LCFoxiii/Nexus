@@ -8,47 +8,61 @@ from ..helpers.put_in_inventory import *
 # TODO: Fix the response.
 # TODO: TODO: TODO: idk.
 
-@slimequest.command(name="register", description="TEMP: Registers you.")
-async def register(ctx: discord.ApplicationContext):
-    user_id = ctx.author.id
+class SQRegisterModal(discord.ui.Modal):
+    def __init__(self, user_id: int):
+        super().__init__(title="SlimeQuest Registration")
+        self.user_id = user_id
 
-    if user_id in sq_online_users:
-        await ctx.respond(f"TEMP: ERROR: User is already online!")
-        return
+        self.character_name = discord.ui.InputText(
+            label="Character Name",
+            placeholder="Enter your character's name",
+            required=True,
+            max_length=32
+        )
 
-    if await SQUserExists(user_id):
-        await ctx.respond(f"TEMP: ERROR: User {ctx.author.name} already exists in the database. Please use \"/slimequest login\" to log in.", ephemeral=True)
-        return
+        self.gender = discord.ui.InputText(
+            label="Gender",
+            placeholder="Male, Female, or Other / Non-Binary",
+            required=True,
+            max_length=32
+        )
 
-    await ctx.respond("Just so you know, if you make a mistake, you have to start over. Please be careful with your inputs.")
+        self.add_item(self.character_name)
+        self.add_item(self.gender)
 
-    while True:
+    async def callback(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message(
+                "This registration form does not belong to you.",
+                ephemeral=True
+            )
+            return
+
+        user_name = self.character_name.value.strip()
+        g_content = self.gender.value.strip().lower()
         
-        # Username
-        await ctx.respond("Please enter a name for your character (max 32 characters):")
-        user_name = await bot.wait_for('message', check=lambda message: message.author == ctx.author)
-        un_content = user_name.content.strip()
+        print(f"LOG: User {interaction.user.name} is attempting to register with name '{user_name}' and gender '{g_content}'.")
 
-        if len(un_content) > 32:
-            await ctx.respond("ERROR: Name is too long.")
-            continue
+        if not user_name:
+            await interaction.response.send_message(
+                "ERROR: Character name cannot be empty.",
+                ephemeral=True
+            )
+            return
 
-        # if user_name is already taken, ask for a new name
         async with creation.sq_connection.execute(
             f"SELECT * FROM {creation.TABLE_USERS} WHERE name = ?",
-            (un_content,)
+            (user_name,)
         ) as db_cursor:
             result = await db_cursor.fetchone() is not None
 
         if result:
-            await ctx.respond(f"ERROR: Name {un_content} is already taken.")
-            continue
+            await interaction.response.send_message(
+                f"ERROR: Name {user_name} is already taken. Please use `/slimequest register` again.",
+                ephemeral=True
+            )
+            return
 
-        # Gender
-        await ctx.respond("Please enter your gender.\n 1. Male\n 2. Female\n 3. other / Non-Binary")
-        gender = await bot.wait_for('message', check=lambda message: message.author == ctx.author)
-
-        g_content = gender.content.lower()
         is_male = False
         non_binary_mode = False
         int_gender = 0
@@ -63,75 +77,96 @@ async def register(ctx: discord.ApplicationContext):
             non_binary_mode = True
             int_gender = 2
         else:
-            await ctx.respond("ERROR: Invalid gender input.")
-            continue
+            await interaction.response.send_message(
+                "ERROR: Invalid gender input. Please use Male, Female, or Other / Non-Binary.",
+                ephemeral=True
+            )
+            return
 
-        # Generate a random true name for lore reasons.
         true_name = GetName(is_male, non_binary_mode)
 
-        # Insert the user into the database
         await creation.sq_connection.execute(
             f"INSERT INTO {creation.TABLE_USERS} (id, name, true_name, gender) VALUES (?, ?, ?, ?)",
-            (user_id, user_name.content, true_name, int_gender)
+            (self.user_id, user_name, true_name, int_gender)
+        )
+
+        await creation.sq_connection.execute(
+            f"INSERT INTO {creation.TABLE_CURRENCY} (id) VALUES (?)",
+            (self.user_id,)
+        )
+
+        await creation.sq_connection.execute(
+            f"INSERT INTO {creation.TABLE_STATS} (id) VALUES (?)",
+            (self.user_id,)
+        )
+
+        await creation.sq_connection.commit()
+
+        sq_online_users.add(self.user_id)
+
+        await SQPutItemInCustomSlot(
+            user_id=self.user_id,
+            item_id=WOODEN_SWORD,
+            slot=WEAPON,
+            quantity=1
+        )
+
+        await SQPutItemInCustomSlot(
+            user_id=self.user_id,
+            item_id=WOODEN_SHIELD,
+            slot=SHIELD,
+            quantity=1
+        )
+
+        await SQPutItemInCustomSlot(
+            user_id=self.user_id,
+            item_id=LEATHER_HELMET,
+            slot=HELMET,
+            quantity=1
+        )
+
+        await SQPutItemInCustomSlot(
+            user_id=self.user_id,
+            item_id=LEATHER_CHESTPLATE,
+            slot=CHESTPLATE,
+            quantity=1
+        )
+
+        await SQPutItemInCustomSlot(
+            user_id=self.user_id,
+            item_id=LEATHER_LEGGINGS,
+            slot=LEGGINGS,
+            quantity=1
+        )
+
+        await SQPutItemInCustomSlot(
+            user_id=self.user_id,
+            item_id=LEATHER_BOOTS,
+            slot=BOOTS,
+            quantity=1
+        )
+
+        await interaction.response.send_message(
+            f"Successfully registered user {user_name} with true name {true_name} and gender {int_gender}.",
+            ephemeral=True
         )
         
-        break
+@slimequest.command(name="register", description="TEMP: Registers you.")
+async def register(ctx: discord.ApplicationContext):
+    user_id = ctx.author.id
 
-    # Other stuff.
-    await creation.sq_connection.execute(
-        f"INSERT INTO {creation.TABLE_CURRENCY} (id) VALUES (?)",
-        (user_id,)
-    )
+    if user_id in sq_online_users:
+        await ctx.respond(
+            "TEMP: ERROR: User is already online!",
+            ephemeral=True
+        )
+        return
 
-    await creation.sq_connection.execute(
-        f"INSERT INTO {creation.TABLE_STATS} (id) VALUES (?)",
-        (user_id,)
-    )
-    await creation.sq_connection.commit()
+    if await SQUserExists(user_id):
+        await ctx.respond(
+            f"TEMP: ERROR: User {ctx.author.name} already exists in the database. Please use `/slimequest login` to log in.",
+            ephemeral=True
+        )
+        return
 
-    # Add the user to the online users set
-    sq_online_users.add(user_id)
-
-    await ctx.respond(f"Successfully registered user {user_name.content} with true name {true_name} and gender {int_gender}.")
-    
-    await SQPutItemInCustomSlot(
-        user_id=user_id,
-        item_id=WOODEN_SWORD,
-        slot=WEAPON,
-        quantity=1
-    )
-    
-    await SQPutItemInCustomSlot(
-        user_id=user_id,
-        item_id=WOODEN_SHIELD,
-        slot=SHIELD,
-        quantity=1
-    )
-    
-    await SQPutItemInCustomSlot(
-        user_id=user_id,
-        item_id=LEATHER_HELMET,
-        slot=HELMET,
-        quantity=1
-    )
-    
-    await SQPutItemInCustomSlot(
-        user_id=user_id,
-        item_id=LEATHER_CHESTPLATE,
-        slot=CHESTPLATE,
-        quantity=1
-    )
-    
-    await SQPutItemInCustomSlot(
-        user_id=user_id,
-        item_id=LEATHER_LEGGINGS,
-        slot=LEGGINGS,
-        quantity=1
-    )
-    
-    await SQPutItemInCustomSlot(
-        user_id=user_id,
-        item_id=LEATHER_BOOTS,
-        slot=BOOTS,
-        quantity=1
-    )
+    await ctx.send_modal(SQRegisterModal(user_id))

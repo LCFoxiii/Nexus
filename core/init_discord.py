@@ -21,8 +21,30 @@ print("ATTEMPT: Initializing Discord bot...")
 bot = discord.Bot(intents=INTENTS, command_prefix=PREFIX)
 print("SUCCESS: Discord bot initialized.")
 
-nexus = bot.create_group("nexus", "Nexus commands")
+nexus = bot.create_group(
+    "nexus", "Nexus commands",
+    integration_types=[
+        discord.IntegrationType.guild_install,
+        discord.IntegrationType.user_install
+    ],
+    contexts=[
+        discord.InteractionContextType.guild,
+        discord.InteractionContextType.bot_dm,
+        discord.InteractionContextType.private_channel
+    ]
+)
 vip_exclusive = nexus.create_subgroup("vip", "VIP exclusive commands")
 owner_exclusive = nexus.create_subgroup("owner", "Owner exclusive commands")
 
-slimequest = bot.create_group("slimequest", "SlimeQuest commands")
+slimequest = bot.create_group(
+    "slimequest", "SlimeQuest commands",
+    integration_types=[
+        discord.IntegrationType.guild_install,
+        discord.IntegrationType.user_install
+    ],
+    contexts=[
+        discord.InteractionContextType.guild,
+        discord.InteractionContextType.bot_dm,
+        discord.InteractionContextType.private_channel
+    ]
+)

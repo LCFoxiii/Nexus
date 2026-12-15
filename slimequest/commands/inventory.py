@@ -9,6 +9,168 @@ from general_helpers.find_user import *
 import re
 import asyncio
 
+class SQGotoModal(discord.ui.Modal):
+    def __init__(self, view):
+        super().__init__(title="Goto Inventory Slot")
+        self.view = view
+
+        self.category = discord.ui.InputText(
+            label="Category Name",
+            placeholder="e.g. weapon",
+            required=True,
+            max_length=32
+        )
+
+        self.place_number = discord.ui.InputText(
+            label="Place Number",
+            placeholder="e.g. 1",
+            required=True,
+            max_length=10
+        )
+
+        self.add_item(self.category)
+        self.add_item(self.place_number)
+
+    async def callback(self, interaction: discord.Interaction):
+        category = self.category.value.strip().lower()
+        place_number = self.place_number.value.strip()
+        
+        print(f"LOG: User {interaction.user.name} is attempting to go to category '{category}' and place number '{place_number}'.")
+
+        if not re.fullmatch(r"[a-z]+", category) or not re.fullmatch(r"[1-9]\d*", place_number):
+            await interaction.response.send_message(
+                "Invalid category or place number.",
+                ephemeral=True
+            )
+            return
+
+        cat_slot = int(place_number)
+        cursor_index = SQResolveInventoryCursorIndex(category, cat_slot)
+
+        if cursor_index is None:
+            await interaction.response.send_message(
+                "That category or slot does not exist.",
+                ephemeral=True
+            )
+            return
+
+        self.view.cursor_position = cursor_index
+        inventory_items = await SQGetInventoryItems(self.view.author.id)
+        await self.view.refresh_inventory_message(inventory_items)
+
+        await interaction.response.send_message(
+            f"Moved cursor to {category}:{cat_slot}.",
+            ephemeral=True
+        )
+
+class SQThrowModal(discord.ui.Modal):
+    def __init__(self, view):
+        super().__init__(title="Throw Away Item")
+        self.view = view
+
+        self.amount = discord.ui.InputText(
+            label="Amount",
+            placeholder="Enter how many items to throw away",
+            required=True,
+            max_length=10
+        )
+
+        self.add_item(self.amount)
+
+    async def callback(self, interaction: discord.Interaction):
+        encoded = self.amount.value.strip()
+
+        match = re.fullmatch(r"([1-9]\d*)", encoded)
+        print(f"LOG: User {interaction.user.name} is attempting to throw away {encoded} items.")
+        if not match:
+            await interaction.response.send_message(
+                "Invalid format. Please enter a positive integer.",
+                ephemeral=True
+            )
+            return
+
+        amount = int(match.group(1))
+        confirmation = SQThrowItemConfirmation(self.view.author, None)
+
+        await interaction.response.send_message(
+            f"Are you sure you want to throw away {amount} of this item?",
+            view=confirmation,
+            ephemeral=True
+        )
+
+        await confirmation.wait()
+
+        if not hasattr(self.view, "slot_entries") or not self.view.slot_entries:
+            await interaction.followup.send(
+                "This item is no longer available to throw away.",
+                ephemeral=True
+            )
+            self.view.stop()
+            return
+
+        if confirmation.confirmation:
+            selected_slot = self.view.slot_entries[self.view.cursor_position]
+            await SQDeleteItem(self.view.author.id, selected_slot["slot"], amount)
+            await interaction.followup.send(
+                f"Successfully threw away {amount} of the item.",
+                ephemeral=True
+            )
+        else:
+            await interaction.followup.send(
+                "Item throw canceled.",
+                ephemeral=True
+            )
+
+        self.view.stop()
+        
+class SQQuickSellModal(discord.ui.Modal):
+    def __init__(self, view):
+        super().__init__(title="Quick Sell")
+        self.view = view
+
+        self.amount = discord.ui.InputText(
+            label="Amount",
+            placeholder="Enter how many items to sell",
+            required=True,
+            max_length=10
+        )
+
+        self.add_item(self.amount)
+
+    async def callback(self, interaction: discord.Interaction):
+        selected_slot = self.view.slot_entries[self.view.cursor_position]
+        item_id = selected_slot["item_id"]
+        values = items_dict[item_id]["values"]
+        user_id = self.view.author.id
+
+        match = re.fullmatch(r"([1-9]\d*)", self.amount.value.strip())
+        
+        print(f"LOG: User {interaction.user.name} is attempting to sell {self.amount.value.strip()} of item ID {item_id}.")
+        if not match:
+            await interaction.response.send_message(
+                "Invalid format. Please enter a positive integer.",
+                ephemeral=True
+            )
+            return
+
+        amount = int(match.group(1))
+
+        coins = []
+        for value_type, value_amount in values.items():
+            if value_amount is not None:
+                coins.append(value_amount * amount)
+            else:
+                coins.append(0)
+
+        await SQSellItem(user_id, selected_slot["slot"], amount, coins)
+
+        await interaction.response.send_message(
+            f"Successfully sold {amount} of the item for {coins[0]} copper, {coins[1]} silver, and {coins[2]} gold.",
+            ephemeral=True
+        )
+
+        self.view.stop()
+
 class SQThrowItemConfirmation(discord.ui.View):
     def __init__(self, author, confirmation):
         super().__init__()
@@ -126,100 +288,11 @@ class SQInventoryInspectEntries(discord.ui.View):
     
     @discord.ui.button(label="Throw", style=discord.ButtonStyle.danger)
     async def throw(self, button: discord.ui.Button, interaction: discord.Interaction):
-        
-        await interaction.response.send_message("Please type in how much of the item you want to throw away:", ephemeral=True)
-        
-        try:
-            encoded = await bot.wait_for(
-                "message",
-                check=lambda message: message.author == self.author and message.channel == interaction.channel,
-                timeout=60,
-            )
-        except asyncio.TimeoutError:
-            await interaction.followup.send(
-                "Throw timed out.",
-                ephemeral=True,
-            )
-            self.stop()
-            return
-        
-        match = re.fullmatch(r"([1-9]\d*)", encoded.content.strip())
-        if not match:
-            await interaction.followup.send(
-                "Invalid format. Please enter a positive integer.",
-                ephemeral=True,
-            )
-            self.stop()
-            return
-        
-        amount = int(match.group(1))
-        confirmation = SQThrowItemConfirmation(self.author, None)
-        await interaction.followup.send(f"Are you sure you want to throw away {amount} of this item?", view=confirmation, ephemeral=True)
-        await confirmation.wait()
-
-        if not hasattr(self, "slot_entries") or not self.slot_entries:
-            await interaction.followup.send("This item is no longer available to throw away.", ephemeral=True)
-            self.stop()
-            return
-
-        if confirmation.confirmation:
-            selected_slot = self.slot_entries[self.cursor_position]
-            await SQDeleteItem(self.author.id, selected_slot["slot"], amount)
-            await interaction.followup.send(f"Successfully threw away {amount} of the item.", ephemeral=True)
-        else:
-            await interaction.followup.send("Item throw canceled.", ephemeral=True)
-        
-        self.stop()
+        await interaction.response.send_modal(SQThrowModal(self))
         
     @discord.ui.button(label="Quick Sell", style=discord.ButtonStyle.success)
     async def quick_sell(self, button: discord.ui.Button, interaction: discord.Interaction):
-        selected_slot = self.slot_entries[self.cursor_position]
-        item_id = selected_slot["item_id"]
-        values = items_dict[item_id]["values"]
-        user_id = self.author.id
-        
-        # quantity
-        await interaction.response.send_message("Please type in how much of the item you want to sell:", ephemeral=True)
-        
-        try:
-            encoded = await bot.wait_for(
-                "message",
-                check=lambda message: message.author == self.author and message.channel == interaction.channel,
-                timeout=60,
-            )
-        except asyncio.TimeoutError:
-            await interaction.followup.send(
-                "Quick Sell timed out.",
-                ephemeral=True,
-            )
-            self.stop()
-            return
-        
-        # check if the input is a positive integer
-        match = re.fullmatch(r"([1-9]\d*)", encoded.content.strip())
-        if not match:
-            await interaction.followup.send(
-                "Invalid format. Please enter a positive integer.",
-                ephemeral=True,
-            )
-            self.stop()
-            return
-        
-        amount = int(match.group(1))
-        
-        #copper, silver, gold
-        coins = []
-        for value_type, value_amount in values.items():
-            if value_amount is not None:
-                coins.append(value_amount * amount)
-            else:
-                coins.append(0)
-        
-        await SQSellItem(user_id, selected_slot["slot"], amount, coins)
-        
-        await interaction.followup.send(f"Successfully sold {amount} of the item for {coins[0]} copper, {coins[1]} silver, and {coins[2]} gold.", ephemeral=True)
-        
-        self.stop()
+        await interaction.response.send_modal(SQQuickSellModal(self))
         
     @discord.ui.button(label="Exit", style=discord.ButtonStyle.danger)
     async def exit_loop(self, button: discord.ui.Button, interaction: discord.Interaction):
@@ -267,50 +340,7 @@ class SQInventoryMainUI(discord.ui.View):
     
     @discord.ui.button(label="Goto", style=discord.ButtonStyle.success)
     async def goto_button(self, button: discord.ui.Button, interaction: discord.Interaction):
-        await interaction.response.send_message(
-            "Please enter the category and slot number ('category:slot_number'):",
-            ephemeral=True,
-        )
-
-        try:
-            encoded = await bot.wait_for(
-                "message",
-                check=lambda message: message.author == self.author and message.channel == interaction.channel,
-                timeout=60,
-            )
-        except asyncio.TimeoutError:
-            await interaction.followup.send(
-                "Goto timed out.",
-                ephemeral=True,
-            )
-            self.stop()
-            return
-        
-        match = re.fullmatch(r"([a-z]+):([1-9]\d*)", encoded.content.strip().lower())
-        if not match:
-            await interaction.followup.send(
-                "Invalid format. Use 'category:slot_number'.",
-                ephemeral=True,
-            )
-            self.stop()
-            return
-
-        category = match.group(1)
-        cat_slot = int(match.group(2))
-        cursor_index = SQResolveInventoryCursorIndex(category, cat_slot)
-
-        if cursor_index is None:
-            await interaction.followup.send(
-                "That category or slot does not exist.",
-                ephemeral=True,
-            )
-            self.stop()
-            return
-
-        self.cursor_position = cursor_index
-        inventory_items = await SQGetInventoryItems(self.author.id)
-        await self.refresh_inventory_message(inventory_items)
-        await interaction.followup.send(f"Moved cursor to {category}:{cat_slot}.", ephemeral=True)
+        await interaction.response.send_modal(SQGotoModal(self))
     
     @discord.ui.button(label="Move", style=discord.ButtonStyle.secondary)
     async def move_button(self, button: discord.ui.Button, interaction: discord.Interaction):
