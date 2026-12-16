@@ -17,6 +17,7 @@ from .env_setup import OWNER_ID
 # - 0 = normal user                       #
 # - 1 = VIP user                          #
 # - 2 = blacklisted user                  #
+# - 3 = tester                            #
 # etc.                                    #
 # --------------------------------------- #
 
@@ -25,9 +26,11 @@ connection: aiosqlite.Connection | None = None
 TABLE_NAME = "users"
 
 print("ATTEMPT: Initializing ranks...")
-ranks = ["normal", "vip", "blacklisted"]
+ranks = ["normal", "vip", "blacklisted", "tester"]
 ranks_dict = {rank: i for i, rank in enumerate(ranks)}
+reverse_ranks_dict = {i: rank for i, rank in enumerate(ranks)}
 print(f"SUCCESS: Ranks initialized. {ranks_dict}")
+print(f"SUCCESS: Reverse ranks initialized. {reverse_ranks_dict}")
 
 table_columns: set[str] = set()
 
@@ -103,26 +106,6 @@ async def IsIDVIP(user_id: int) -> bool:
 async def IsAuthorVIP(ctx: discord.ApplicationContext) -> bool:
     user_id = ctx.author.id
     return await IsIDVIP(user_id)
-
-
-async def GrantIDVIP(user_id: int) -> None:
-    conn = _require_connection()
-    await EnsureIDExists(user_id)
-    await conn.execute(
-        f"UPDATE {TABLE_NAME} SET rank = {ranks_dict['vip']} WHERE user_id = ?",
-        (user_id,)
-    )
-    await conn.commit()
-
-
-async def RevokeIDVIP(user_id: int) -> None:
-    conn = _require_connection()
-    await EnsureIDExists(user_id)
-    await conn.execute(
-        f"UPDATE {TABLE_NAME} SET rank = {ranks_dict['normal']} WHERE user_id = ?",
-        (user_id,)
-    )
-    await conn.commit()
 
 
 async def FetchLevelAndXP(user_id: int) -> tuple[int, int]:

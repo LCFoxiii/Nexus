@@ -6,7 +6,7 @@ from core.init_discord import (
     nexus,
     xp_required,
 )
-from core.db_init import EnsureIDExists, FetchLevelAndXP, FetchIDRank
+from core.db_init import *
 from core.env_setup import *
 from general_helpers.find_user import FindUserByID
 from general_helpers.embed_helpers import EmbedPrep
@@ -132,7 +132,7 @@ async def check(ctx: discord.ApplicationContext, target: discord.User,):
     embed.add_field(name="Total XP", value=total_xp, inline=True)
 
     rank_value = await FetchIDRank(target_id)
-    rank_name = ["normal", "vip", "blacklisted"][rank_value]
+    rank_name = reverse_ranks_dict.get(rank_value, "Unknown")
     embed.add_field(name="Rank", value=rank_name, inline=True)
 
     await ctx.respond(embed=embed)
