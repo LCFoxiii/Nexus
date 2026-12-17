@@ -84,10 +84,10 @@ CreateSlimeEntry(
     copper_slime_coins  = 10,
     silver_slime_coins  = 5,
     gold_slime_coins    = 1,
-    guaranteed_loot     = {DEV_ITEM: 1},
+    guaranteed_loot     = {DEV_ITEM: 2},
     possible_loot       = {DEV_ITEM: (4, 0.5)}, # 50% chance to drop this, and if that succeeds, it will randomly drop between 1 and 4 of this item.
-    moveset             = movesets["all_nothings"],
+    moveset             = movesets["normal"],
     penetration         = 10, # this is a percentage, so 0 - 100.
-    intelligence        = 0,
+    intelligence        = 5,
     slime_image         = "temporary, do not use this, this is just a placeholder for now.",
 )
